@@ -4,7 +4,7 @@ Ce fichier résume **où en est le projet** : ce qui existe, ce qui a été fait
 
 **À tenir à jour** : à chaque release (étape de `PROTOCOLES.md`), et dès qu'un choix, un piège ou une incertitude apparaît, dans le même commit que le changement.
 
-Dernière mise à jour : 16/12/2026, version **0.2.0** (Signal Desktop 8.38.0).
+Dernière mise à jour : 16/12/2026, version **0.3.0** (Signal Desktop 8.38.0).
 
 ---
 
@@ -28,6 +28,7 @@ Au survol : « Lu par … ». Au-delà de 12 photos sur un message : « +N ».
 |---|---|---|
 | 0.1.0 | 16/12/2026 | Création du projet à partir de `claude-template`. Photos « vu par » dans les groupes, sur Signal Desktop 8.38.0. |
 | 0.2.0 | 16/12/2026 | Mises à jour automatiques, testées avant bascule. Patch réduit (12 lignes dans le code existant de Signal). |
+| 0.3.0 | 16/12/2026 | Icône noir et blanc, entrée « Signal vu par » dans le menu des applications. |
 
 ## 3. Choix techniques
 
@@ -37,6 +38,7 @@ Au survol : « Lu par … ». Au-delà de 12 photos sur un message : « +N ».
 - **Photos masquées tant que les messages les plus récents ne sont pas chargés** — **pourquoi** : sinon elles s'afficheraient trop haut.
 - **Texte « Lu par » repris de Signal** (`icu:MessageDetailsHeader--Read`) — **pourquoi** : déjà traduit.
 - **Mises à jour faites par nos scripts** (minuterie quotidienne) et non par Signal, dont le système est coupé — **pourquoi** : la version officielle n'a pas le patch.
+- **Icônes recolorées à la compilation** (`scripts/icones.py`), hors du patch — **pourquoi** : pas de conflit si Signal change son logo, et une icône ratée ne bloque pas une mise à jour. `--dev` garde donc l'icône bleue.
 
 ## 4. Pièges rencontrés
 
@@ -53,6 +55,8 @@ Au survol : « Lu par … ». Au-delà de 12 photos sur un message : « +N ».
 - `--no-sandbox` apparaît sur le processus d'affichage même en lancement normal : c'est Signal qui le demande (`sandbox: false`), pas nous.
 - Le fichier de préparation des tests de Signal change de nom selon les versions : lu dans `package.json`.
 - Les annonces de Signal peuvent couvrir la liste des discussions pendant les tests : clics envoyés directement à l'élément.
+- Sous GNOME/Wayland, l'icône vient du fichier `.desktop` dont le nom correspond à `desktopName` (`package.json`), pas de la fenêtre.
+- Avec son propre `.desktop`, l'appli prend au Signal officiel les liens `sgnl://` au lancement : `construire.sh` retire ces appels (un faux `xdg-settings` ne suffit pas, Electron passe par GIO).
 
 ## 5. Incertitudes / à faire
 
@@ -60,5 +64,4 @@ Au survol : « Lu par … ». Au-delà de 12 photos sur un message : « +N ».
 - Mise à jour essayée de 8.37.0 vers 8.38.0, pas encore vers une version sortie après le patch.
 - Une compilation **expire environ 90 jours** après la date de la version de Signal, et Signal peut refuser plus tôt une version trop ancienne : si les mises à jour échouent longtemps, adapter le patch.
 - Une personne dont le dernier message vu n'est pas encore chargé n'apparaît qu'en remontant dans la discussion.
-- Pas de lanceur dans le menu des applications.
 - Android : il faudrait un projet séparé.

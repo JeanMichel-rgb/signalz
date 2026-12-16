@@ -67,6 +67,7 @@ Teste `Signal-Desktop/` (ou le dossier donné), sans fenêtre, avec un faux serv
 
 **Automatiques** : `scripts/activer-maj-auto.sh` (une fois par machine ; `--desactiver` pour arrêter). Chaque jour, une minuterie systemd lance `scripts/mettre-a-jour.sh` : dernière version stable, patch, compilation, tests sans fenêtre. La bascule ne se fait que si tout réussit ; une notification invite alors à rouvrir l'appli.
 
+- Menu des applications : `scripts/ajouter-au-menu.sh`, une fois par machine, quand `versions/actuelle` existe (à relancer si l'icône change)
 - Vérifier tout de suite : `scripts/mettre-a-jour.sh`
 - Journal : `versions/mise-a-jour.log` ; passages : `journalctl --user -u signal-vu-par-maj`
 
