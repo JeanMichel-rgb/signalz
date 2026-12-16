@@ -1,0 +1,38 @@
+# Secrets
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.jks
+*.keystore
+keystore.properties
+
+# Claude Code (réglages perso, non partagés)
+.claude/settings.local.json
+CLAUDE.local.md
+
+# Éditeurs / OS
+.vscode/
+.idea/
+*.swp
+.DS_Store
+
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+.pytest_cache/
+*.egg-info/
+
+# Node
+node_modules/
+
+# Build
+dist/
+build/
+.gradle/
+
+# Signal Desktop (retéléchargé par scripts/installer.sh) et outils locaux
+/Signal-Desktop/
+/outils/

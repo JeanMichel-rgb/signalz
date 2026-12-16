@@ -1,0 +1,667 @@
+diff --git a/ts/state/selectors/seenBy.dom.ts b/ts/state/selectors/seenBy.dom.ts
+new file mode 100644
+index 0000000..690907f
+--- /dev/null
++++ b/ts/state/selectors/seenBy.dom.ts
+@@ -0,0 +1,61 @@
++// Copyright 2026 Signal Messenger, LLC
++// SPDX-License-Identifier: AGPL-3.0-only
++
++import { createSelector } from 'reselect';
++
++import { getSeenBy } from '../../util/seenBy.std.ts';
++import type { SeenByLookupType } from '../../util/seenBy.std.ts';
++import {
++  getConversationByServiceIdSelector,
++  getConversationMessagesSelector,
++  getConversationSelector,
++  getMessages,
++} from './conversations.dom.ts';
++import { getSelectedConversationId } from './nav.std.ts';
++import { getUserConversationId } from './user.std.ts';
++
++const EMPTY: SeenByLookupType = {};
++
++/** Message ID -> members whose last seen message it is, in the open group */
++export const getSeenByInSelectedGroup = createSelector(
++  getSelectedConversationId,
++  getConversationSelector,
++  getConversationByServiceIdSelector,
++  getConversationMessagesSelector,
++  getMessages,
++  getUserConversationId,
++  (
++    selectedId,
++    conversationSelector,
++    conversationByServiceId,
++    conversationMessagesSelector,
++    messages,
++    ourConversationId
++  ): SeenByLookupType => {
++    if (!selectedId) {
++      return EMPTY;
++    }
++    const conversation = conversationSelector(selectedId);
++    const { haveNewest, items } = conversationMessagesSelector(selectedId);
++
++    // Without the newest messages, we would show people too far up
++    if (conversation.type !== 'group' || !haveNewest) {
++      return EMPTY;
++    }
++
++    const memberIds = new Set<string>();
++    for (const { aci } of conversation.membersV2 ?? []) {
++      const id = conversationByServiceId(aci)?.id;
++      if (id && id !== ourConversationId) {
++        memberIds.add(id);
++      }
++    }
++
++    return getSeenBy({
++      getConversationId: serviceId => conversationByServiceId(serviceId)?.id,
++      memberIds,
++      messageIds: items,
++      messages,
++    });
++  }
++);
+diff --git a/ts/state/smart/SeenByAvatars.dom.tsx b/ts/state/smart/SeenByAvatars.dom.tsx
+new file mode 100644
+index 0000000..79d6886
+--- /dev/null
++++ b/ts/state/smart/SeenByAvatars.dom.tsx
+@@ -0,0 +1,72 @@
++// Copyright 2026 Signal Messenger, LLC
++// SPDX-License-Identifier: AGPL-3.0-only
++
++import { memo } from 'react';
++import type { JSX } from 'react';
++import { isEqual } from 'lodash';
++import { useSelector } from 'react-redux';
++
++import { Avatar, AvatarSize } from '../../components/Avatar.dom.tsx';
++import { tw } from '../../axo/tw.dom.tsx';
++import type { StateType } from '../reducer.preload.ts';
++import { getConversationSelector } from '../selectors/conversations.dom.ts';
++import { getSeenByInSelectedGroup } from '../selectors/seenBy.dom.ts';
++import { getIntl } from '../selectors/user.std.ts';
++
++const MAX_AVATARS = 12;
++const NOBODY: ReadonlyArray<string> = [];
++
++export const SmartSeenByAvatars = memo(function SmartSeenByAvatars({
++  messageId,
++}: {
++  messageId: string;
++}): JSX.Element | null {
++  const i18n = useSelector(getIntl);
++  const conversationSelector = useSelector(getConversationSelector);
++  const seenBy = useSelector(
++    (state: StateType): ReadonlyArray<string> =>
++      getSeenByInSelectedGroup(state)[messageId] ?? NOBODY,
++    isEqual
++  );
++
++  if (seenBy.length === 0) {
++    return null;
++  }
++
++  const contacts = seenBy.map(id => conversationSelector(id));
++  const label = `${i18n('icu:MessageDetailsHeader--Read')} ${contacts
++    .map(contact => contact.title)
++    .join(', ')}`;
++  const hiddenCount = contacts.length - MAX_AVATARS;
++
++  return (
++    <div
++      className={tw('flex items-center justify-end gap-0.5 px-4 py-0.5')}
++      role="img"
++      aria-label={label}
++      title={label}
++    >
++      {contacts.slice(0, MAX_AVATARS).map(contact => (
++        <Avatar
++          key={contact.id}
++          avatarPlaceholderGradient={contact.avatarPlaceholderGradient}
++          avatarUrl={contact.avatarUrl}
++          badge={undefined}
++          color={contact.color}
++          conversationType="direct"
++          hasAvatar={contact.hasAvatar}
++          i18n={i18n}
++          phoneNumber={contact.phoneNumber}
++          profileName={contact.profileName}
++          size={AvatarSize.TWENTY}
++          title={contact.title}
++        />
++      ))}
++      {hiddenCount > 0 && (
++        <span className={tw('type-caption text-secondary')}>
++          +{hiddenCount}
++        </span>
++      )}
++    </div>
++  );
++});
+diff --git a/ts/state/smart/TimelineItem.preload.tsx b/ts/state/smart/TimelineItem.preload.tsx
+index a18569e..086dc7a 100644
+--- a/ts/state/smart/TimelineItem.preload.tsx
++++ b/ts/state/smart/TimelineItem.preload.tsx
+@@ -29,6 +29,7 @@ import {
+ } from '../../util/timelineUtil.std.ts';
+ 
+ import { SmartContactName } from './ContactName.preload.tsx';
++import { SmartSeenByAvatars } from './SeenByAvatars.dom.tsx';
+ import { SmartUniversalTimerNotification } from './UniversalTimerNotification.dom.tsx';
+ import { isSameDay } from '../../util/timestamp.std.ts';
+ import { renderAudioAttachment } from './renderAudioAttachment.preload.tsx';
+@@ -260,90 +261,95 @@ export const SmartTimelineItem = memo(function SmartTimelineItem(
+ 
+   const isSignalConvo = isSignalConversation({ id: conversationId });
+   return (
+-    <TimelineItem
+-      item={processedTimelineItem}
+-      id={messageId}
+-      containerElementRef={containerElementRef}
+-      containerWidthBreakpoint={containerWidthBreakpoint}
+-      conversationId={conversationId}
+-      getPreferredBadge={getPreferredBadge}
+-      getSharedGroupNames={getSharedGroupNames}
+-      isNextItemCallingNotification={isNextItemCallingNotification}
+-      isTargeted={isTargeted}
+-      isSelectMode={selectedMessageIds != null}
+-      isSelected={isSelected}
+-      isSignalConversation={isSignalConvo}
+-      renderAudioAttachment={renderAudioAttachment}
+-      renderContact={renderContact}
+-      renderReactionPicker={renderReactionPicker}
+-      renderUniversalTimerNotification={renderUniversalTimerNotification}
+-      shouldCollapseAbove={shouldCollapseAbove}
+-      shouldCollapseBelow={shouldCollapseBelow}
+-      shouldHideMetadata={shouldHideMetadata}
+-      shouldRenderDateHeader={shouldRenderDateHeader}
+-      showEditHistoryModal={showEditHistoryModal}
+-      i18n={i18n}
+-      interactivity={interactivity}
+-      isBlocked={isBlocked}
+-      isGroup={isGroup}
+-      theme={theme}
+-      platform={platform}
+-      blockGroupLinkRequests={blockGroupLinkRequests}
+-      clearTargetedMessage={clearSelectedMessage}
+-      doubleCheckMissingQuoteReference={doubleCheckMissingQuoteReference}
+-      cancelAttachmentDownload={cancelAttachmentDownload}
+-      kickOffAttachmentDownload={kickOffAttachmentDownload}
+-      markAttachmentAsCorrupted={markAttachmentAsCorrupted}
+-      markStickerAsFavorite={markStickerAsFavorite}
+-      messageExpanded={messageExpanded}
+-      openGiftBadge={openGiftBadge}
+-      pushPanelForConversation={pushPanelForConversation}
+-      endPoll={endPoll}
+-      reactToMessage={reactToMessage}
+-      copyMessageText={copyMessageText}
+-      handleClickCtaButton={handleClickCtaButton}
+-      handleDebugMessage={handleDebugMessage}
+-      onOpenEditNicknameAndNoteModal={onOpenEditNicknameAndNoteModal}
+-      onOpenMessageRequestActionsConfirmation={
+-        onOpenMessageRequestActionsConfirmation
+-      }
+-      onOutgoingAudioCallInConversation={onOutgoingAudioCallInConversation}
+-      onOutgoingVideoCallInConversation={onOutgoingVideoCallInConversation}
+-      showPinMessageDialog={showPinMessageDialog}
+-      onPinnedMessageRemove={onPinnedMessageRemove}
+-      scrollToPinnedMessage={scrollToPinnedMessage}
+-      retryDeleteForEveryone={retryDeleteForEveryone}
+-      retryMessageSend={retryMessageSend}
+-      sendPollVote={sendPollVote}
+-      renderItem={renderItem}
+-      returnToActiveCall={returnToActiveCall}
+-      saveAttachment={saveAttachment}
+-      saveAttachments={saveAttachments}
+-      scrollToPollMessage={scrollToPollMessage}
+-      scrollToQuotedMessage={scrollToQuotedMessage}
+-      targetMessage={targetMessage}
+-      targetedMessage={targetedMessage}
+-      setQuoteByMessageId={setQuoteByMessageId}
+-      replyPrivately={replyPrivately}
+-      setMessageToEdit={setMessageToEdit}
+-      showContactModal={showContactModal}
+-      showConversation={showConversation}
+-      showAttachmentDownloadStillInProgressToast={
+-        showAttachmentDownloadStillInProgressToast
+-      }
+-      showExpiredIncomingTapToViewToast={showExpiredIncomingTapToViewToast}
+-      showExpiredOutgoingTapToViewToast={showExpiredOutgoingTapToViewToast}
+-      showLightbox={showLightbox}
+-      showLightboxForViewOnceMedia={showLightboxForViewOnceMedia}
+-      showMediaNoLongerAvailableToast={showMediaNoLongerAvailableToast}
+-      showSpoiler={showSpoiler}
+-      showTapToViewNotAvailableModal={showTapToViewNotAvailableModal}
+-      startConversationWithSharedContact={startConversationWithSharedContact}
+-      toggleDeleteMessagesModal={toggleDeleteMessagesModal}
+-      toggleForwardMessagesModal={toggleForwardMessagesModal}
+-      toggleSafetyNumberModal={toggleSafetyNumberModal}
+-      viewStory={viewStory}
+-      toggleSelectMessage={toggleSelectMessage}
+-    />
++    <>
++      <TimelineItem
++        item={processedTimelineItem}
++        id={messageId}
++        containerElementRef={containerElementRef}
++        containerWidthBreakpoint={containerWidthBreakpoint}
++        conversationId={conversationId}
++        getPreferredBadge={getPreferredBadge}
++        getSharedGroupNames={getSharedGroupNames}
++        isNextItemCallingNotification={isNextItemCallingNotification}
++        isTargeted={isTargeted}
++        isSelectMode={selectedMessageIds != null}
++        isSelected={isSelected}
++        isSignalConversation={isSignalConvo}
++        renderAudioAttachment={renderAudioAttachment}
++        renderContact={renderContact}
++        renderReactionPicker={renderReactionPicker}
++        renderUniversalTimerNotification={renderUniversalTimerNotification}
++        shouldCollapseAbove={shouldCollapseAbove}
++        shouldCollapseBelow={shouldCollapseBelow}
++        shouldHideMetadata={shouldHideMetadata}
++        shouldRenderDateHeader={shouldRenderDateHeader}
++        showEditHistoryModal={showEditHistoryModal}
++        i18n={i18n}
++        interactivity={interactivity}
++        isBlocked={isBlocked}
++        isGroup={isGroup}
++        theme={theme}
++        platform={platform}
++        blockGroupLinkRequests={blockGroupLinkRequests}
++        clearTargetedMessage={clearSelectedMessage}
++        doubleCheckMissingQuoteReference={doubleCheckMissingQuoteReference}
++        cancelAttachmentDownload={cancelAttachmentDownload}
++        kickOffAttachmentDownload={kickOffAttachmentDownload}
++        markAttachmentAsCorrupted={markAttachmentAsCorrupted}
++        markStickerAsFavorite={markStickerAsFavorite}
++        messageExpanded={messageExpanded}
++        openGiftBadge={openGiftBadge}
++        pushPanelForConversation={pushPanelForConversation}
++        endPoll={endPoll}
++        reactToMessage={reactToMessage}
++        copyMessageText={copyMessageText}
++        handleClickCtaButton={handleClickCtaButton}
++        handleDebugMessage={handleDebugMessage}
++        onOpenEditNicknameAndNoteModal={onOpenEditNicknameAndNoteModal}
++        onOpenMessageRequestActionsConfirmation={
++          onOpenMessageRequestActionsConfirmation
++        }
++        onOutgoingAudioCallInConversation={onOutgoingAudioCallInConversation}
++        onOutgoingVideoCallInConversation={onOutgoingVideoCallInConversation}
++        showPinMessageDialog={showPinMessageDialog}
++        onPinnedMessageRemove={onPinnedMessageRemove}
++        scrollToPinnedMessage={scrollToPinnedMessage}
++        retryDeleteForEveryone={retryDeleteForEveryone}
++        retryMessageSend={retryMessageSend}
++        sendPollVote={sendPollVote}
++        renderItem={renderItem}
++        returnToActiveCall={returnToActiveCall}
++        saveAttachment={saveAttachment}
++        saveAttachments={saveAttachments}
++        scrollToPollMessage={scrollToPollMessage}
++        scrollToQuotedMessage={scrollToQuotedMessage}
++        targetMessage={targetMessage}
++        targetedMessage={targetedMessage}
++        setQuoteByMessageId={setQuoteByMessageId}
++        replyPrivately={replyPrivately}
++        setMessageToEdit={setMessageToEdit}
++        showContactModal={showContactModal}
++        showConversation={showConversation}
++        showAttachmentDownloadStillInProgressToast={
++          showAttachmentDownloadStillInProgressToast
++        }
++        showExpiredIncomingTapToViewToast={showExpiredIncomingTapToViewToast}
++        showExpiredOutgoingTapToViewToast={showExpiredOutgoingTapToViewToast}
++        showLightbox={showLightbox}
++        showLightboxForViewOnceMedia={showLightboxForViewOnceMedia}
++        showMediaNoLongerAvailableToast={showMediaNoLongerAvailableToast}
++        showSpoiler={showSpoiler}
++        showTapToViewNotAvailableModal={showTapToViewNotAvailableModal}
++        startConversationWithSharedContact={startConversationWithSharedContact}
++        toggleDeleteMessagesModal={toggleDeleteMessagesModal}
++        toggleForwardMessagesModal={toggleForwardMessagesModal}
++        toggleSafetyNumberModal={toggleSafetyNumberModal}
++        viewStory={viewStory}
++        toggleSelectMessage={toggleSelectMessage}
++      />
++      {isGroup && processedTimelineItem?.type === 'message' && (
++        <SmartSeenByAvatars messageId={messageId} />
++      )}
++    </>
+   );
+ });
+diff --git a/ts/test-mock/messaging/seen_by_test.node.ts b/ts/test-mock/messaging/seen_by_test.node.ts
+new file mode 100644
+index 0000000..2384e84
+--- /dev/null
++++ b/ts/test-mock/messaging/seen_by_test.node.ts
+@@ -0,0 +1,143 @@
++// Copyright 2026 Signal Messenger, LLC
++// SPDX-License-Identifier: AGPL-3.0-only
++
++import type { PrimaryDevice } from '@signalapp/mock-server';
++import { ReceiptType, StorageState } from '@signalapp/mock-server';
++import { expect } from 'playwright/test';
++
++import type { App } from '../playwright.node.ts';
++import { Bootstrap } from '../bootstrap.node.ts';
++import { MINUTE } from '../../util/durations/index.std.ts';
++import {
++  clickOnConversation,
++  getLeftPane,
++  getTimelineMessageWithText,
++  sendTextMessage,
++  typeIntoInput,
++  waitForEnabledComposer,
++} from '../helpers.node.ts';
++
++describe('seen by avatars', function (this: Mocha.Suite) {
++  let bootstrap: Bootstrap;
++  let app: App | undefined;
++
++  this.timeout(2 * MINUTE);
++
++  beforeEach(async () => {
++    bootstrap = new Bootstrap({ contactCount: 3 });
++    await bootstrap.init();
++  });
++
++  afterEach(async function (this: Mocha.Context) {
++    await bootstrap.maybeSaveLogs(this.currentTest, app);
++    await app?.close();
++    await bootstrap.teardown();
++  });
++
++  it('follows the last message seen by each group member', async () => {
++    const { contacts, phone, server } = bootstrap;
++    const [alice, bob, carol] = contacts as [
++      PrimaryDevice,
++      PrimaryDevice,
++      PrimaryDevice,
++    ];
++    const group = await phone.createGroup({
++      title: 'Seen by',
++      members: [phone, alice, bob, carol],
++    });
++    let state = StorageState.getEmpty()
++      .updateAccount({ readReceipts: true })
++      .addGroup(group, { whitelisted: true });
++    for (const contact of [alice, bob, carol]) {
++      state = state.addContact(contact, {
++        identityKey: contact.publicKey.serialize(),
++        profileKey: contact.profileKey.serialize(),
++        whitelisted: true,
++      });
++    }
++    await phone.setStorageState(state.pinGroup(group).pin(alice));
++    app = await bootstrap.link();
++    const { desktop } = bootstrap;
++    const linkedApp = app;
++    const page = await linkedApp.getWindow();
++    await getLeftPane(page).getByTestId(group.id).click();
++
++    const send = async (text: string): Promise<number> => {
++      const input = await waitForEnabledComposer(page);
++      await typeIntoInput(input, text, '');
++      await input.press('Enter');
++      return (await linkedApp.waitForMessageSend()).timestamp;
++    };
++    const read = async (from: PrimaryDevice, messageTimestamp: number) => {
++      await server.send(
++        desktop,
++        await from.encryptReceipt(desktop, {
++          timestamp: bootstrap.getTimestamp(),
++          messageTimestamps: [messageTimestamp],
++          type: ReceiptType.Read,
++        })
++      );
++    };
++    const seenAt = (text: string) =>
++      page
++        .locator('[data-message-id]')
++        .filter({ hasText: text })
++        .locator('[role="img"][aria-label^="Read by"]');
++    const shot = async (name: string) => {
++      if (process.env.SEEN_BY_SCREENSHOTS) {
++        await page.screenshot({
++          path: `${process.env.SEEN_BY_SCREENSHOTS}/${name}.png`,
++        });
++      }
++    };
++
++    const first = await send('first message');
++    await read(alice, first);
++    await read(bob, first);
++    await read(carol, first);
++    await expect(seenAt('first message').locator('.module-Avatar')).toHaveCount(
++      3
++    );
++    await shot('1-all-read');
++
++    const second = await send('second message');
++    await read(alice, second);
++    await expect(seenAt('second message')).toHaveAttribute(
++      'aria-label',
++      `Read by ${alice.profileName}`
++    );
++    await expect(seenAt('first message').locator('.module-Avatar')).toHaveCount(
++      2
++    );
++    await shot('2-alice-moved');
++
++    await sendTextMessage({
++      from: bob,
++      to: { group, members: [phone, alice, bob, carol] },
++      desktop,
++      text: 'reply from bob',
++      timestamp: Date.now(),
++    });
++    await expect(seenAt('reply from bob')).toHaveAttribute(
++      'aria-label',
++      `Read by ${bob.profileName}`
++    );
++    await expect(seenAt('first message')).toHaveAttribute(
++      'aria-label',
++      `Read by ${carol.profileName}`
++    );
++    await shot('3-bob-replied');
++
++    // Nothing in direct conversations
++    await clickOnConversation(page, alice);
++    const direct = await send('direct message');
++    await read(alice, direct);
++    await expect(
++      getTimelineMessageWithText(page, 'direct message').locator(
++        '.module-message__metadata__status-icon--read'
++      )
++    ).toBeVisible();
++    await expect(seenAt('direct message')).toHaveCount(0);
++    await shot('4-direct');
++  });
++});
+diff --git a/ts/test-node/util/seenBy_test.std.ts b/ts/test-node/util/seenBy_test.std.ts
+new file mode 100644
+index 0000000..22b539e
+--- /dev/null
++++ b/ts/test-node/util/seenBy_test.std.ts
+@@ -0,0 +1,76 @@
++// Copyright 2026 Signal Messenger, LLC
++// SPDX-License-Identifier: AGPL-3.0-only
++
++import { assert } from 'chai';
++
++import { SendStatus } from '../../messages/MessageSendState.std.ts';
++import { generateAci } from '../../test-helpers/serviceIdUtils.std.ts';
++import { getSeenBy } from '../../util/seenBy.std.ts';
++
++describe('getSeenBy', () => {
++  const aliceAci = generateAci();
++  const memberIds = new Set(['alice', 'bob', 'carol']);
++  const getConversationId = (aci: string) =>
++    aci === aliceAci ? 'alice' : undefined;
++  const run = (
++    messageIds: Array<string>,
++    messages: Parameters<typeof getSeenBy>[0]['messages']
++  ) => getSeenBy({ getConversationId, memberIds, messageIds, messages });
++
++  const sent = (states: Record<string, SendStatus>) => ({
++    type: 'outgoing',
++    sendStateByConversationId: Object.fromEntries(
++      Object.entries(states).map(([id, status]) => [id, { status }])
++    ),
++  });
++
++  it('places each member once, at the newest message they read', () => {
++    const { Read, Viewed, Delivered } = SendStatus;
++    assert.deepEqual(
++      run(['m1', 'm2'], {
++        m1: sent({ alice: Read, bob: Read, carol: Delivered }),
++        m2: sent({ alice: Viewed, bob: Delivered, carol: Delivered }),
++      }),
++      { m2: ['alice'], m1: ['bob'] }
++    );
++  });
++
++  it('counts sending and reacting as seeing', () => {
++    assert.deepEqual(
++      run(['m1', 'm2'], {
++        m1: sent({ alice: SendStatus.Read, bob: SendStatus.Read }),
++        m2: {
++          type: 'incoming',
++          sourceServiceId: aliceAci,
++          reactions: [{ fromId: 'bob' }],
++        },
++      }),
++      { m2: ['alice', 'bob'] }
++    );
++  });
++
++  it('ignores skipped sends, former members and notifications', () => {
++    assert.deepEqual(
++      run(['m1', 'm2'], {
++        m1: sent({ bob: SendStatus.Skipped, dave: SendStatus.Read }),
++        m2: { type: 'group-v2-change', sourceServiceId: aliceAci },
++      }),
++      {}
++    );
++  });
++
++  it('remembers who read a message before it was edited', () => {
++    assert.deepEqual(
++      run(['m1'], {
++        m1: {
++          ...sent({ bob: SendStatus.Sent }),
++          editHistory: [
++            sent({ bob: SendStatus.Sent }),
++            sent({ bob: SendStatus.Read }),
++          ],
++        },
++      }),
++      { m1: ['bob'] }
++    );
++  });
++});
+diff --git a/ts/util/seenBy.std.ts b/ts/util/seenBy.std.ts
+new file mode 100644
+index 0000000..c3b09f2
+--- /dev/null
++++ b/ts/util/seenBy.std.ts
+@@ -0,0 +1,92 @@
++// Copyright 2026 Signal Messenger, LLC
++// SPDX-License-Identifier: AGPL-3.0-only
++
++import type { ReadonlyDeep } from 'type-fest';
++
++import type { ServiceIdString } from '../types/ServiceId.std.ts';
++import type { SendStateByConversationId } from '../messages/MessageSendState.std.ts';
++import { SendStatus } from '../messages/MessageSendState.std.ts';
++
++type SeenByMessageType = ReadonlyDeep<{
++  type: string;
++  sourceServiceId?: ServiceIdString;
++  sendStateByConversationId?: SendStateByConversationId;
++  editHistory?: ReadonlyArray<{
++    sendStateByConversationId?: SendStateByConversationId;
++  }>;
++  reactions?: ReadonlyArray<{ fromId: string }>;
++}>;
++
++export type SeenByLookupType = ReadonlyDeep<Record<string, Array<string>>>;
++
++function addReaders(
++  result: Set<string>,
++  sendStates: ReadonlyDeep<SendStateByConversationId> | undefined
++): void {
++  for (const [conversationId, sendState] of Object.entries(sendStates ?? {})) {
++    // Not `isRead()`: it also returns true for `Skipped`.
++    if (
++      sendState?.status === SendStatus.Read ||
++      sendState?.status === SendStatus.Viewed
++    ) {
++      result.add(conversationId);
++    }
++  }
++}
++
++/**
++ * For each group member, finds the newest loaded message that we know they have seen:
++ * one of ours that they read, one that they sent, or one that they reacted to. Signal
++ * only sends read receipts to the author of a message, so nothing more can be known.
++ */
++export function getSeenBy({
++  getConversationId,
++  memberIds,
++  messageIds,
++  messages,
++}: {
++  getConversationId: (serviceId: ServiceIdString) => string | undefined;
++  // Conversation IDs of the members, without ourselves
++  memberIds: ReadonlySet<string>;
++  // From oldest to newest
++  messageIds: ReadonlyArray<string>;
++  messages: Readonly<Record<string, SeenByMessageType | undefined>>;
++}): SeenByLookupType {
++  const result: Record<string, Array<string>> = {};
++  const remaining = new Set(memberIds);
++
++  for (let i = messageIds.length - 1; i >= 0 && remaining.size > 0; i -= 1) {
++    const messageId = messageIds[i];
++    const message = messageId == null ? undefined : messages[messageId];
++    if (
++      messageId == null ||
++      (message?.type !== 'incoming' && message?.type !== 'outgoing')
++    ) {
++      continue;
++    }
++
++    const seenBy = new Set<string>();
++    if (message.type === 'outgoing') {
++      addReaders(seenBy, message.sendStateByConversationId);
++      // Editing a message starts over with new send states
++      for (const edit of message.editHistory ?? []) {
++        addReaders(seenBy, edit.sendStateByConversationId);
++      }
++    } else if (message.sourceServiceId) {
++      const authorId = getConversationId(message.sourceServiceId);
++      if (authorId) {
++        seenBy.add(authorId);
++      }
++    }
++    for (const { fromId } of message.reactions ?? []) {
++      seenBy.add(fromId);
++    }
++
++    const newlyPlaced = [...seenBy].filter(id => remaining.delete(id));
++    if (newlyPlaced.length > 0) {
++      result[messageId] = newlyPlaced;
++    }
++  }
++
++  return result;
++}

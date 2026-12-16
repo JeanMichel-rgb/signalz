@@ -1,0 +1,56 @@
+# CHANGELOG — état du projet signal-vu-par
+
+Ce fichier résume **où en est le projet** : ce qui existe, ce qui a été fait version par version, les choix techniques et leurs raisons, les pièges rencontrés (essayé, raté, corrigé) et ce qui reste incertain. Il sert à reprendre le projet sans relire tout l'historique git.
+
+**À tenir à jour** : à chaque release (étape de `PROTOCOLES.md`), et dès qu'un choix, un piège ou une incertitude apparaît, dans le même commit que le changement.
+
+Dernière mise à jour : 16/12/2026, version **0.1.0** (Signal Desktop 8.38.0).
+
+---
+
+## 1. Le projet aujourd'hui
+
+**Demande de départ** : un « add-on » Signal pour que la photo de profil de chaque personne, dans chaque discussion sauf les MP, apparaisse à côté du dernier message vu.
+
+**Ce qui existait** : Signal n'a pas de système d'extensions. Rien trouvé de tout fait lors d'une recherche rapide ; signal-themer et signal-theme-injector ne changent que le CSS. D'où un patch de Signal Desktop.
+
+**Ce que ça fait** : dans un groupe, chaque membre a une petite photo, à droite sous le message chargé le plus récent dont on est sûr qu'il l'a vu :
+
+1. un de mes messages qu'il a lu (accusé « lu » ou « vu ») ;
+2. un message qu'il a envoyé ;
+3. un message auquel il a réagi.
+
+Au survol : « Lu par … ». Au-delà de 12 photos sur un message : « +N ».
+
+## 2. Historique
+
+| Version | Date | Changements |
+|---|---|---|
+| 0.1.0 | 16/12/2026 | Création du projet à partir de `claude-template`. Photos « vu par » dans les groupes, sur Signal Desktop 8.38.0. |
+
+## 3. Choix techniques
+
+- **Patch + scripts, sans le code de Signal dans le dépôt** — **pourquoi** : dépôt léger, et le patch se réapplique sur une nouvelle version.
+- **Code dans des fichiers à part** ; un seul fichier de Signal est modifié (`TimelineItem.preload.tsx`) — **pourquoi** : moins de conflits aux mises à jour.
+- **Profil séparé `Signal-vu-par`**, associé comme un nouvel appareil — **pourquoi** : ne pas toucher au Signal installé (snap) ni à sa base.
+- **Photos masquées tant que les messages les plus récents ne sont pas chargés** — **pourquoi** : sinon elles s'afficheraient trop haut.
+- **Texte « Lu par » repris de Signal** (`icu:MessageDetailsHeader--Read`) — **pourquoi** : déjà traduit.
+- **Mises à jour automatiques coupées** — **pourquoi** : la version officielle n'a pas le patch.
+
+## 4. Pièges rencontrés
+
+- Accusés de lecture désactivés sur le compte : Signal **jette** ceux qu'il reçoit, aucune photo ne vient des lectures.
+- `isRead()` de Signal renvoie vrai aussi pour `Skipped` (non envoyé) : comparer à `Read` et `Viewed`.
+- Modifier un message remet ses accusés à zéro : on regarde aussi `editHistory`.
+- Signal exige des versions exactes de Node et pnpm (`EBADDEVENGINES`) : installées dans `outils/`.
+- Ubuntu bloque le bac à sable d'Electron (`FATAL: setuid_sandbox_host`) : `chrome-sandbox` doit appartenir à root en mode 4755. Ne pas lancer avec `--no-sandbox` hors des tests.
+- En `NODE_ENV=production`, Signal efface `NODE_CONFIG` et retombe sur `~/.config/Signal` : le profil séparé est écrit dans `config/local-production.json` par `scripts/lancer.sh`.
+- `commande | tail` cache le code d'erreur : utiliser `set -o pipefail`.
+
+## 5. Incertitudes / à faire
+
+- Pas encore essayé avec un vrai compte, ni dans un grand groupe (fluidité, défilement).
+- Une compilation **expire environ 90 jours** après la date de la version de Signal, et Signal peut refuser plus tôt une version trop ancienne : mettre à jour régulièrement.
+- Une personne dont le dernier message vu n'est pas encore chargé n'apparaît qu'en remontant dans la discussion.
+- Pas de lanceur dans le menu des applications.
+- Android : il faudrait un projet séparé.
