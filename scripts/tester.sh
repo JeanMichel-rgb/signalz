@@ -1,20 +1,32 @@
 #!/usr/bin/env bash
-# Types, lint, tests du calcul, puis test complet contre le faux serveur de Signal.
-# Une fenêtre de test s'ouvre brièvement ; aucun vrai compte n'est utilisé.
+# tester.sh [DOSSIER] : types, tests du calcul, puis test complet contre le faux serveur
+# de Signal, sans fenêtre visible. Aucun vrai compte n'est utilisé.
 set -euo pipefail
 source "$(dirname "$0")/commun.sh"
-cd "$SOURCE"
-FICHIERS=(ts/util/seenBy.std.ts ts/state/selectors/seenBy.dom.ts
-  ts/state/smart/SeenByAvatars.dom.tsx ts/state/smart/TimelineItem.preload.tsx
-  ts/test-node/util/seenBy_test.std.ts ts/test-mock/messaging/seen_by_test.node.ts)
+dossier="$(realpath "${1:-$SOURCE}")"
+charger_outils "$dossier"
+cd "$dossier"
 pnpm run check:types
-pnpm exec oxlint "${FICHIERS[@]}"
-pnpm exec prettier --check "${FICHIERS[@]}"
-# Sans bac à sable : tests locaux uniquement
-export ELECTRON_DISABLE_SANDBOX=1
-NODE_ENV=test NODE_OPTIONS='--import=tsx' LANG=en-us pnpm exec electron-mocha \
-  --no-sandbox --timeout 10000 --extension ts,tsx,js,mjs \
-  --file ts/test-node/setup.dom.ts ts/test-node/util/seenBy_test.std.ts
+if [ "$dossier" = "$SOURCE" ]; then
+  # Style : seulement pour la copie de travail, les règles de Signal changent
+  mapfile -t fichiers < <(sed -n 's#^+++ b/##p' "$PATCH")
+  pnpm exec oxlint "${fichiers[@]}"
+  pnpm exec prettier --check "${fichiers[@]}"
+fi
+
+# Electron sans fenêtre, et sans bac à sable : tests locaux uniquement
+electron="$dossier/node_modules/electron/dist/electron"
+enveloppe="$(mktemp -d)"
+trap 'rm -rf "$enveloppe"' EXIT
+printf '#!/bin/sh\nexec "%s" --ozone-platform=headless --ozone-override-screen-size=1600,1200 --no-sandbox "$@"\n' "$electron" > "$enveloppe/electron"
+chmod +x "$enveloppe/electron"
+export ELECTRON_OVERRIDE_DIST_PATH="$enveloppe"
+
+# Ce fichier change de nom selon les versions de Signal
+preparation="$(grep -o 'ts/test-node/setup[^ ]*' package.json | head -1)"
+NODE_ENV=test NODE_OPTIONS='--import=tsx' LANG=en-us timeout 120 pnpm exec electron-mocha \
+  --timeout 10000 --extension ts,tsx,js,mjs \
+  --file "$preparation" ts/test-node/util/seenBy_test.std.ts
 pnpm run build:rolldown:prod
-LIBSIGNAL_TESTING=1 node scripts/mocha-separator.mjs \
+LIBSIGNAL_TESTING=1 timeout 300 node scripts/mocha-separator.mjs \
   --require ts/test-mock/setup-ci.node.ts -- ts/test-mock/messaging/seen_by_test.node.ts

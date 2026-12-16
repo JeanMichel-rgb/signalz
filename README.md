@@ -7,6 +7,7 @@ Signal Desktop modifié : dans les groupes, la photo de chaque membre s'affiche 
 ```bash
 scripts/installer.sh                # télécharge Signal Desktop, applique le patch, compile
 scripts/autoriser-bac-a-sable.sh    # une fois, demande le mot de passe sudo
+scripts/activer-maj-auto.sh         # une fois, mises à jour automatiques
 scripts/lancer.sh
 ```
 

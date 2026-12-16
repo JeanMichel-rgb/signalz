@@ -144,7 +144,7 @@ index 0000000..79d6886
 +  );
 +});
 diff --git a/ts/state/smart/TimelineItem.preload.tsx b/ts/state/smart/TimelineItem.preload.tsx
-index a18569e..086dc7a 100644
+index a18569e..6fe4dfd 100644
 --- a/ts/state/smart/TimelineItem.preload.tsx
 +++ b/ts/state/smart/TimelineItem.preload.tsx
 @@ -29,6 +29,7 @@ import {
@@ -155,193 +155,34 @@ index a18569e..086dc7a 100644
  import { SmartUniversalTimerNotification } from './UniversalTimerNotification.dom.tsx';
  import { isSameDay } from '../../util/timestamp.std.ts';
  import { renderAudioAttachment } from './renderAudioAttachment.preload.tsx';
-@@ -260,90 +261,95 @@ export const SmartTimelineItem = memo(function SmartTimelineItem(
+@@ -259,7 +260,7 @@ export const SmartTimelineItem = memo(function SmartTimelineItem(
+   }, [messageId]);
  
    const isSignalConvo = isSignalConversation({ id: conversationId });
-   return (
--    <TimelineItem
--      item={processedTimelineItem}
--      id={messageId}
--      containerElementRef={containerElementRef}
--      containerWidthBreakpoint={containerWidthBreakpoint}
--      conversationId={conversationId}
--      getPreferredBadge={getPreferredBadge}
--      getSharedGroupNames={getSharedGroupNames}
--      isNextItemCallingNotification={isNextItemCallingNotification}
--      isTargeted={isTargeted}
--      isSelectMode={selectedMessageIds != null}
--      isSelected={isSelected}
--      isSignalConversation={isSignalConvo}
--      renderAudioAttachment={renderAudioAttachment}
--      renderContact={renderContact}
--      renderReactionPicker={renderReactionPicker}
--      renderUniversalTimerNotification={renderUniversalTimerNotification}
--      shouldCollapseAbove={shouldCollapseAbove}
--      shouldCollapseBelow={shouldCollapseBelow}
--      shouldHideMetadata={shouldHideMetadata}
--      shouldRenderDateHeader={shouldRenderDateHeader}
--      showEditHistoryModal={showEditHistoryModal}
--      i18n={i18n}
--      interactivity={interactivity}
--      isBlocked={isBlocked}
--      isGroup={isGroup}
--      theme={theme}
--      platform={platform}
--      blockGroupLinkRequests={blockGroupLinkRequests}
--      clearTargetedMessage={clearSelectedMessage}
--      doubleCheckMissingQuoteReference={doubleCheckMissingQuoteReference}
--      cancelAttachmentDownload={cancelAttachmentDownload}
--      kickOffAttachmentDownload={kickOffAttachmentDownload}
--      markAttachmentAsCorrupted={markAttachmentAsCorrupted}
--      markStickerAsFavorite={markStickerAsFavorite}
--      messageExpanded={messageExpanded}
--      openGiftBadge={openGiftBadge}
--      pushPanelForConversation={pushPanelForConversation}
--      endPoll={endPoll}
--      reactToMessage={reactToMessage}
--      copyMessageText={copyMessageText}
--      handleClickCtaButton={handleClickCtaButton}
--      handleDebugMessage={handleDebugMessage}
--      onOpenEditNicknameAndNoteModal={onOpenEditNicknameAndNoteModal}
--      onOpenMessageRequestActionsConfirmation={
--        onOpenMessageRequestActionsConfirmation
--      }
--      onOutgoingAudioCallInConversation={onOutgoingAudioCallInConversation}
--      onOutgoingVideoCallInConversation={onOutgoingVideoCallInConversation}
--      showPinMessageDialog={showPinMessageDialog}
--      onPinnedMessageRemove={onPinnedMessageRemove}
--      scrollToPinnedMessage={scrollToPinnedMessage}
--      retryDeleteForEveryone={retryDeleteForEveryone}
--      retryMessageSend={retryMessageSend}
--      sendPollVote={sendPollVote}
--      renderItem={renderItem}
--      returnToActiveCall={returnToActiveCall}
--      saveAttachment={saveAttachment}
--      saveAttachments={saveAttachments}
--      scrollToPollMessage={scrollToPollMessage}
--      scrollToQuotedMessage={scrollToQuotedMessage}
--      targetMessage={targetMessage}
--      targetedMessage={targetedMessage}
--      setQuoteByMessageId={setQuoteByMessageId}
--      replyPrivately={replyPrivately}
--      setMessageToEdit={setMessageToEdit}
--      showContactModal={showContactModal}
--      showConversation={showConversation}
--      showAttachmentDownloadStillInProgressToast={
--        showAttachmentDownloadStillInProgressToast
--      }
--      showExpiredIncomingTapToViewToast={showExpiredIncomingTapToViewToast}
--      showExpiredOutgoingTapToViewToast={showExpiredOutgoingTapToViewToast}
--      showLightbox={showLightbox}
--      showLightboxForViewOnceMedia={showLightboxForViewOnceMedia}
--      showMediaNoLongerAvailableToast={showMediaNoLongerAvailableToast}
--      showSpoiler={showSpoiler}
--      showTapToViewNotAvailableModal={showTapToViewNotAvailableModal}
--      startConversationWithSharedContact={startConversationWithSharedContact}
--      toggleDeleteMessagesModal={toggleDeleteMessagesModal}
--      toggleForwardMessagesModal={toggleForwardMessagesModal}
--      toggleSafetyNumberModal={toggleSafetyNumberModal}
--      viewStory={viewStory}
--      toggleSelectMessage={toggleSelectMessage}
--    />
+-  return (
++  const timelineItem = (
+     <TimelineItem
+       item={processedTimelineItem}
+       id={messageId}
+@@ -346,4 +347,12 @@ export const SmartTimelineItem = memo(function SmartTimelineItem(
+       toggleSelectMessage={toggleSelectMessage}
+     />
+   );
++  return (
 +    <>
-+      <TimelineItem
-+        item={processedTimelineItem}
-+        id={messageId}
-+        containerElementRef={containerElementRef}
-+        containerWidthBreakpoint={containerWidthBreakpoint}
-+        conversationId={conversationId}
-+        getPreferredBadge={getPreferredBadge}
-+        getSharedGroupNames={getSharedGroupNames}
-+        isNextItemCallingNotification={isNextItemCallingNotification}
-+        isTargeted={isTargeted}
-+        isSelectMode={selectedMessageIds != null}
-+        isSelected={isSelected}
-+        isSignalConversation={isSignalConvo}
-+        renderAudioAttachment={renderAudioAttachment}
-+        renderContact={renderContact}
-+        renderReactionPicker={renderReactionPicker}
-+        renderUniversalTimerNotification={renderUniversalTimerNotification}
-+        shouldCollapseAbove={shouldCollapseAbove}
-+        shouldCollapseBelow={shouldCollapseBelow}
-+        shouldHideMetadata={shouldHideMetadata}
-+        shouldRenderDateHeader={shouldRenderDateHeader}
-+        showEditHistoryModal={showEditHistoryModal}
-+        i18n={i18n}
-+        interactivity={interactivity}
-+        isBlocked={isBlocked}
-+        isGroup={isGroup}
-+        theme={theme}
-+        platform={platform}
-+        blockGroupLinkRequests={blockGroupLinkRequests}
-+        clearTargetedMessage={clearSelectedMessage}
-+        doubleCheckMissingQuoteReference={doubleCheckMissingQuoteReference}
-+        cancelAttachmentDownload={cancelAttachmentDownload}
-+        kickOffAttachmentDownload={kickOffAttachmentDownload}
-+        markAttachmentAsCorrupted={markAttachmentAsCorrupted}
-+        markStickerAsFavorite={markStickerAsFavorite}
-+        messageExpanded={messageExpanded}
-+        openGiftBadge={openGiftBadge}
-+        pushPanelForConversation={pushPanelForConversation}
-+        endPoll={endPoll}
-+        reactToMessage={reactToMessage}
-+        copyMessageText={copyMessageText}
-+        handleClickCtaButton={handleClickCtaButton}
-+        handleDebugMessage={handleDebugMessage}
-+        onOpenEditNicknameAndNoteModal={onOpenEditNicknameAndNoteModal}
-+        onOpenMessageRequestActionsConfirmation={
-+          onOpenMessageRequestActionsConfirmation
-+        }
-+        onOutgoingAudioCallInConversation={onOutgoingAudioCallInConversation}
-+        onOutgoingVideoCallInConversation={onOutgoingVideoCallInConversation}
-+        showPinMessageDialog={showPinMessageDialog}
-+        onPinnedMessageRemove={onPinnedMessageRemove}
-+        scrollToPinnedMessage={scrollToPinnedMessage}
-+        retryDeleteForEveryone={retryDeleteForEveryone}
-+        retryMessageSend={retryMessageSend}
-+        sendPollVote={sendPollVote}
-+        renderItem={renderItem}
-+        returnToActiveCall={returnToActiveCall}
-+        saveAttachment={saveAttachment}
-+        saveAttachments={saveAttachments}
-+        scrollToPollMessage={scrollToPollMessage}
-+        scrollToQuotedMessage={scrollToQuotedMessage}
-+        targetMessage={targetMessage}
-+        targetedMessage={targetedMessage}
-+        setQuoteByMessageId={setQuoteByMessageId}
-+        replyPrivately={replyPrivately}
-+        setMessageToEdit={setMessageToEdit}
-+        showContactModal={showContactModal}
-+        showConversation={showConversation}
-+        showAttachmentDownloadStillInProgressToast={
-+          showAttachmentDownloadStillInProgressToast
-+        }
-+        showExpiredIncomingTapToViewToast={showExpiredIncomingTapToViewToast}
-+        showExpiredOutgoingTapToViewToast={showExpiredOutgoingTapToViewToast}
-+        showLightbox={showLightbox}
-+        showLightboxForViewOnceMedia={showLightboxForViewOnceMedia}
-+        showMediaNoLongerAvailableToast={showMediaNoLongerAvailableToast}
-+        showSpoiler={showSpoiler}
-+        showTapToViewNotAvailableModal={showTapToViewNotAvailableModal}
-+        startConversationWithSharedContact={startConversationWithSharedContact}
-+        toggleDeleteMessagesModal={toggleDeleteMessagesModal}
-+        toggleForwardMessagesModal={toggleForwardMessagesModal}
-+        toggleSafetyNumberModal={toggleSafetyNumberModal}
-+        viewStory={viewStory}
-+        toggleSelectMessage={toggleSelectMessage}
-+      />
++      {timelineItem}
 +      {isGroup && processedTimelineItem?.type === 'message' && (
 +        <SmartSeenByAvatars messageId={messageId} />
 +      )}
 +    </>
-   );
++  );
  });
 diff --git a/ts/test-mock/messaging/seen_by_test.node.ts b/ts/test-mock/messaging/seen_by_test.node.ts
 new file mode 100644
-index 0000000..2384e84
+index 0000000..6bfcc98
 --- /dev/null
 +++ b/ts/test-mock/messaging/seen_by_test.node.ts
-@@ -0,0 +1,143 @@
+@@ -0,0 +1,145 @@
 +// Copyright 2026 Signal Messenger, LLC
 +// SPDX-License-Identifier: AGPL-3.0-only
 +
@@ -353,7 +194,6 @@ index 0000000..2384e84
 +import { Bootstrap } from '../bootstrap.node.ts';
 +import { MINUTE } from '../../util/durations/index.std.ts';
 +import {
-+  clickOnConversation,
 +  getLeftPane,
 +  getTimelineMessageWithText,
 +  sendTextMessage,
@@ -404,7 +244,10 @@ index 0000000..2384e84
 +    const { desktop } = bootstrap;
 +    const linkedApp = app;
 +    const page = await linkedApp.getWindow();
-+    await getLeftPane(page).getByTestId(group.id).click();
++    // Not a real click: announcements may cover the left pane
++    const open = (id: string) =>
++      getLeftPane(page).getByTestId(id).dispatchEvent('click');
++    await open(group.id);
 +
 +    const send = async (text: string): Promise<number> => {
 +      const input = await waitForEnabledComposer(page);
@@ -473,7 +316,7 @@ index 0000000..2384e84
 +    await shot('3-bob-replied');
 +
 +    // Nothing in direct conversations
-+    await clickOnConversation(page, alice);
++    await open(alice.device.aci);
 +    const direct = await send('direct message');
 +    await read(alice, direct);
 +    await expect(

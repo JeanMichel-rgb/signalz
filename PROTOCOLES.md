@@ -19,7 +19,7 @@ Marches à suivre pour travailler sur signal-vu-par.
 ## Prérequis (une fois par machine)
 
 - **git**, **npm** et un compilateur C++ (`build-essential`). Node et pnpm aux versions exigées par Signal sont installés dans `outils/` par `scripts/installer.sh`.
-- **Bac à sable d'Electron** : `scripts/autoriser-bac-a-sable.sh` (sudo), à refaire si Electron est réinstallé.
+- **Bac à sable d'Electron** : `scripts/autoriser-bac-a-sable.sh` (sudo), une fois par machine : la copie autorisée, dans `outils/`, sert à toutes les versions.
 - **gh** connecté au compte GitHub (`gh auth status`).
 - **sudo sans terminal** (pour Claude Code, qui n'a pas de terminal où taper un mot de passe) : une fenêtre demande le mot de passe à la place.
   ```bash
@@ -54,24 +54,29 @@ Marches à suivre pour travailler sur signal-vu-par.
 scripts/tester.sh
 ```
 
-Une fenêtre Signal de test s'ouvre brièvement, reliée à un faux serveur local.
+Teste `Signal-Desktop/` (ou le dossier donné), sans fenêtre, avec un faux serveur local. Fermer d'abord l'appli si elle a été lancée avec `--dev`.
 
 ## Modifier le code
 
 1. Modifier dans `Signal-Desktop/`.
-2. `scripts/tester.sh` (compile aussi), puis `scripts/lancer.sh` pour voir.
+2. `scripts/tester.sh` (compile aussi), puis `scripts/lancer.sh --dev` pour voir.
 3. `scripts/exporter-patch.sh`, puis committer `patches/vu-par.patch`.
+4. Pour l'utiliser au quotidien sans attendre la prochaine version de Signal : fermer l'appli, supprimer le lien `versions/actuelle`, puis `scripts/mettre-a-jour.sh`.
 
-## Mettre Signal à jour
+## Mises à jour de Signal
 
-À faire au moins tous les deux mois (une compilation expire environ 90 jours après la sortie de la version).
+**Automatiques** : `scripts/activer-maj-auto.sh` (une fois par machine ; `--desactiver` pour arrêter). Chaque jour, une minuterie systemd lance `scripts/mettre-a-jour.sh` : dernière version stable, patch, compilation, tests sans fenêtre. La bascule ne se fait que si tout réussit ; une notification invite alors à rouvrir l'appli.
+
+- Vérifier tout de suite : `scripts/mettre-a-jour.sh`
+- Journal : `versions/mise-a-jour.log` ; passages : `journalctl --user -u signal-vu-par-maj`
+
+**Si une notification annonce un échec** (Signal a trop changé) : l'ancienne version continue de marcher jusqu'à son expiration. Il y a 3 essais, puis attente de la version suivante. Pour adapter le patch :
 
 1. `scripts/exporter-patch.sh`, et committer s'il y a des changements.
-2. Mettre le nouveau numéro dans `VERSION_SIGNAL`.
-3. Mettre l'ancienne copie de côté : `mv Signal-Desktop ../Signal-Desktop-ancien`.
-4. `scripts/installer.sh`. Si le patch ne s'applique pas : `git -C Signal-Desktop apply --reject ../patches/vu-par.patch`, corriger les `.rej`, les supprimer, exporter le patch et relancer.
-5. `scripts/autoriser-bac-a-sable.sh`, `scripts/tester.sh`, `scripts/lancer.sh`.
-6. Supprimer l'ancienne copie et noter la version dans `CHANGELOG.md`.
+2. Mettre le nouveau numéro dans `VERSION_SIGNAL`, et `mv Signal-Desktop ../Signal-Desktop-ancien`.
+3. `git clone --depth 1 --branch vX.Y.Z https://github.com/signalapp/Signal-Desktop.git Signal-Desktop`, puis `git -C Signal-Desktop apply --reject ../patches/vu-par.patch` ; corriger d'après les `.rej` et les supprimer.
+4. `scripts/installer.sh`, `scripts/exporter-patch.sh`, `scripts/tester.sh`, puis `FORCER=1 scripts/mettre-a-jour.sh`.
+5. Supprimer l'ancienne copie et noter la version dans `CHANGELOG.md`.
 
 ## Sortir une version
 

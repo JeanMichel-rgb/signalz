@@ -4,7 +4,7 @@ Ce fichier résume **où en est le projet** : ce qui existe, ce qui a été fait
 
 **À tenir à jour** : à chaque release (étape de `PROTOCOLES.md`), et dès qu'un choix, un piège ou une incertitude apparaît, dans le même commit que le changement.
 
-Dernière mise à jour : 16/12/2026, version **0.1.0** (Signal Desktop 8.38.0).
+Dernière mise à jour : 16/12/2026, version **0.2.0** (Signal Desktop 8.38.0).
 
 ---
 
@@ -27,6 +27,7 @@ Au survol : « Lu par … ». Au-delà de 12 photos sur un message : « +N ».
 | Version | Date | Changements |
 |---|---|---|
 | 0.1.0 | 16/12/2026 | Création du projet à partir de `claude-template`. Photos « vu par » dans les groupes, sur Signal Desktop 8.38.0. |
+| 0.2.0 | 16/12/2026 | Mises à jour automatiques, testées avant bascule. Patch réduit (12 lignes dans le code existant de Signal). |
 
 ## 3. Choix techniques
 
@@ -35,7 +36,7 @@ Au survol : « Lu par … ». Au-delà de 12 photos sur un message : « +N ».
 - **Profil séparé `Signal-vu-par`**, associé comme un nouvel appareil — **pourquoi** : ne pas toucher au Signal installé (snap) ni à sa base.
 - **Photos masquées tant que les messages les plus récents ne sont pas chargés** — **pourquoi** : sinon elles s'afficheraient trop haut.
 - **Texte « Lu par » repris de Signal** (`icu:MessageDetailsHeader--Read`) — **pourquoi** : déjà traduit.
-- **Mises à jour automatiques coupées** — **pourquoi** : la version officielle n'a pas le patch.
+- **Mises à jour faites par nos scripts** (minuterie quotidienne) et non par Signal, dont le système est coupé — **pourquoi** : la version officielle n'a pas le patch.
 
 ## 4. Pièges rencontrés
 
@@ -47,10 +48,17 @@ Au survol : « Lu par … ». Au-delà de 12 photos sur un message : « +N ».
 - En `NODE_ENV=production`, Signal efface `NODE_CONFIG` et retombe sur `~/.config/Signal` : le profil séparé est écrit dans `config/local-production.json` par `scripts/lancer.sh`.
 - `commande | tail` cache le code d'erreur : utiliser `set -o pipefail`.
 
+- Electron se télécharge à la première utilisation seulement : `construire.sh` force le téléchargement.
+- Electron préfère le `chrome-sandbox` livré à côté de lui à `CHROME_DEVEL_SANDBOX` : `lancer.sh` l'écarte.
+- `--no-sandbox` apparaît sur le processus d'affichage même en lancement normal : c'est Signal qui le demande (`sandbox: false`), pas nous.
+- Le fichier de préparation des tests de Signal change de nom selon les versions : lu dans `package.json`.
+- Les annonces de Signal peuvent couvrir la liste des discussions pendant les tests : clics envoyés directement à l'élément.
+
 ## 5. Incertitudes / à faire
 
-- Pas encore essayé avec un vrai compte, ni dans un grand groupe (fluidité, défilement).
-- Une compilation **expire environ 90 jours** après la date de la version de Signal, et Signal peut refuser plus tôt une version trop ancienne : mettre à jour régulièrement.
+- Fonctionne avec un vrai compte (16/12/2026). Grand groupe : pas vérifié (fluidité, défilement).
+- Mise à jour essayée de 8.37.0 vers 8.38.0, pas encore vers une version sortie après le patch.
+- Une compilation **expire environ 90 jours** après la date de la version de Signal, et Signal peut refuser plus tôt une version trop ancienne : si les mises à jour échouent longtemps, adapter le patch.
 - Une personne dont le dernier message vu n'est pas encore chargé n'apparaît qu'en remontant dans la discussion.
 - Pas de lanceur dans le menu des applications.
 - Android : il faudrait un projet séparé.

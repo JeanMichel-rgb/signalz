@@ -35,4 +35,5 @@ build/
 
 # Signal Desktop (retéléchargé par scripts/installer.sh) et outils locaux
 /Signal-Desktop/
+/versions/
 /outils/
