@@ -3,7 +3,7 @@
 set -euo pipefail
 source "$(dirname "$0")/commun.sh"
 donnees="${XDG_DATA_HOME:-$HOME/.local/share}"
-icone="$donnees/icons/signal-vu-par.png"
+icone="$donnees/icons/signal-vu-par-blanc.png"
 mkdir -p "$donnees/applications" "$donnees/icons"
 cp "$VERSIONS/actuelle/images/signal-logo-desktop-linux.png" "$icone"
 # Le nom du fichier doit rester celui de « desktopName » (construire.sh) : GNOME relie

@@ -28,7 +28,7 @@ Au survol : « Lu par … ». Au-delà de 12 photos sur un message : « +N ».
 |---|---|---|
 | 0.1.0 | 16/12/2026 | Création du projet à partir de `claude-template`. Photos « vu par » dans les groupes, sur Signal Desktop 8.38.0. |
 | 0.2.0 | 16/12/2026 | Mises à jour automatiques, testées avant bascule. Patch réduit (12 lignes dans le code existant de Signal). |
-| 0.3.0 | 16/12/2026 | Icône noir et blanc, entrée « Signal vu par » dans le menu des applications. |
+| 0.3.0 | 16/12/2026 | Icône en bulle noire sur fond blanc (dessin et taille du Signal officiel), entrée « Signal vu par » dans le menu des applications. |
 
 ## 3. Choix techniques
 
@@ -57,6 +57,7 @@ Au survol : « Lu par … ». Au-delà de 12 photos sur un message : « +N ».
 - Les annonces de Signal peuvent couvrir la liste des discussions pendant les tests : clics envoyés directement à l'élément.
 - Sous GNOME/Wayland, l'icône vient du fichier `.desktop` dont le nom correspond à `desktopName` (`package.json`), pas de la fenêtre.
 - Avec son propre `.desktop`, l'appli prend au Signal officiel les liens `sgnl://` au lancement : `construire.sh` retire ces appels (un faux `xdg-settings` ne suffit pas, Electron passe par GIO).
+- `images/signal-logo-desktop-linux.png` n'a ni le dessin ni la taille de l'icône officielle : partir de `build/icons/png/512x512.png`. GNOME garde les images en mémoire : changer le nom du fichier quand l'icône change.
 
 ## 5. Incertitudes / à faire
 
