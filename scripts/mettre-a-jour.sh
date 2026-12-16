@@ -11,12 +11,14 @@ flock -n 9 || { echo "Une mise à jour est déjà en cours."; exit 0; }
 
 prevenir() {
   echo "$1 : $2"
-  notify-send -a "Signal vu par" "$1" "$2" 2>/dev/null || true
+  notify-send -a "Signalz" "$1" "$2" 2>/dev/null || true
 }
 
 actuelle=""
 [ -d "$VERSIONS/actuelle" ] && actuelle="$(version_de "$VERSIONS/actuelle")"
 
+# RECONSTRUIRE=1 : refaire la version actuelle avec le patch du moment
+[ -z "${RECONSTRUIRE:-}" ] || CIBLE="${actuelle:?Aucune version à refaire}"
 # CIBLE sert aux essais ; sinon, dernière version stable publiée par Signal
 cible="${CIBLE:-}"
 if [ -z "$cible" ]; then
@@ -27,7 +29,7 @@ fi
 [[ "$cible" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "Numéro de version inattendu : « $cible »" >&2; exit 1; }
 
 # Jamais de retour en arrière : la base de messages ne le supporte pas
-if [ -n "$actuelle" ] && [ "$(printf '%s\n%s\n' "$actuelle" "$cible" | sort -V | tail -1)" = "$actuelle" ]; then
+if [ -z "${RECONSTRUIRE:-}" ] && [ -n "$actuelle" ] && [ "$(printf '%s\n%s\n' "$actuelle" "$cible" | sort -V | tail -1)" = "$actuelle" ]; then
   echo "À jour ($actuelle)."
   exit 0
 fi
@@ -42,10 +44,12 @@ fi
 
 echo "Mise à jour ${actuelle:-aucune} -> $cible, journal : $JOURNAL"
 nouvelle="$VERSIONS/$cible"
+# Dossier à part, car l'appli ouverte utilise peut-être l'actuel
+[ -z "${RECONSTRUIRE:-}" ] || nouvelle="$nouvelle-$(date +%Y%m%d%H%M%S)"
 rm -rf "$nouvelle"
 if "$RACINE/scripts/construire.sh" "$cible" "$nouvelle" > "$JOURNAL" 2>&1 \
   && "$RACINE/scripts/tester.sh" "$nouvelle" >> "$JOURNAL" 2>&1; then
-  ln -sfn "$cible" "$VERSIONS/.actuelle" && mv -T "$VERSIONS/.actuelle" "$VERSIONS/actuelle" || exit 1
+  ln -sfn "$(basename "$nouvelle")" "$VERSIONS/.actuelle" && mv -T "$VERSIONS/.actuelle" "$VERSIONS/actuelle" || exit 1
   rm -f "$VERSIONS"/.echecs-*
 else
   rm -rf "$nouvelle"
@@ -60,4 +64,4 @@ for dossier in "$VERSIONS"/[0-9]*; do
   [ "$dossier" = "$nouvelle" ] && continue
   pgrep -f "^$dossier/node_modules/" > /dev/null || rm -rf "$dossier"
 done
-prevenir "Signal vu par $cible est prêt" "Ferme et rouvre l'appli pour l'utiliser."
+prevenir "Signalz $cible est prêt" "Ferme et rouvre l'appli pour l'utiliser."

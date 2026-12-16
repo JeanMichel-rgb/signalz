@@ -14,7 +14,7 @@ fi
 mkdir -p "$unites"
 cat > "$unites/signal-vu-par-maj.service" <<FIN
 [Unit]
-Description=Met à jour Signal vu par
+Description=Met à jour Signalz
 
 [Service]
 Type=oneshot
@@ -25,7 +25,7 @@ TimeoutStartSec=1h
 FIN
 cat > "$unites/signal-vu-par-maj.timer" <<'FIN'
 [Unit]
-Description=Cherche chaque jour une nouvelle version de Signal vu par
+Description=Cherche chaque jour une nouvelle version de Signalz
 
 [Timer]
 OnCalendar=daily

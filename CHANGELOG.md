@@ -4,7 +4,7 @@ Ce fichier résume **où en est le projet** : ce qui existe, ce qui a été fait
 
 **À tenir à jour** : à chaque release (étape de `PROTOCOLES.md`), et dès qu'un choix, un piège ou une incertitude apparaît, dans le même commit que le changement.
 
-Dernière mise à jour : 16/12/2026, version **0.3.0** (Signal Desktop 8.38.0).
+Dernière mise à jour : 16/12/2026, version **0.4.0** (Signal Desktop 8.38.0).
 
 ---
 
@@ -18,7 +18,8 @@ Dernière mise à jour : 16/12/2026, version **0.3.0** (Signal Desktop 8.38.0).
 
 1. un de mes messages qu'il a lu (accusé « lu » ou « vu ») ;
 2. un message qu'il a envoyé ;
-3. un message auquel il a réagi.
+3. un message auquel il a réagi ;
+4. le message le plus récent quand il a commencé à écrire, même sans rien envoyer (très probable, pas certain). Il faut les indicateurs de saisie activés des deux côtés et l'appli ouverte à ce moment-là.
 
 Au survol : « Lu par … ». Au-delà de 12 photos sur un message : « +N ».
 
@@ -29,16 +30,19 @@ Au survol : « Lu par … ». Au-delà de 12 photos sur un message : « +N ».
 | 0.1.0 | 16/12/2026 | Création du projet à partir de `claude-template`. Photos « vu par » dans les groupes, sur Signal Desktop 8.38.0. |
 | 0.2.0 | 16/12/2026 | Mises à jour automatiques, testées avant bascule. Patch réduit (12 lignes dans le code existant de Signal). |
 | 0.3.0 | 16/12/2026 | Icône en bulle noire sur fond blanc (dessin et taille du Signal officiel), entrée « Signal vu par » dans le menu des applications. |
+| 0.4.0 | 16/12/2026 | Indicateurs de saisie : quelqu'un qui écrit est placé au dernier message reçu. `RECONSTRUIRE=1` pour refaire la version actuelle. Appli renommée « Signalz ». |
 
 ## 3. Choix techniques
 
 - **Patch + scripts, sans le code de Signal dans le dépôt** — **pourquoi** : dépôt léger, et le patch se réapplique sur une nouvelle version.
-- **Code dans des fichiers à part** ; un seul fichier de Signal est modifié (`TimelineItem.preload.tsx`) — **pourquoi** : moins de conflits aux mises à jour.
+- **Code dans des fichiers à part** ; trois fichiers de Signal sont modifiés, de quelques lignes (`TimelineItem.preload.tsx`, `conversations.preload.ts`, `StorageKeys.std.ts`) — **pourquoi** : moins de conflits aux mises à jour.
 - **Profil séparé `Signal-vu-par`**, associé comme un nouvel appareil — **pourquoi** : ne pas toucher au Signal installé (snap) ni à sa base.
 - **Photos masquées tant que les messages les plus récents ne sont pas chargés** — **pourquoi** : sinon elles s'afficheraient trop haut.
 - **Texte « Lu par » repris de Signal** (`icu:MessageDetailsHeader--Read`) — **pourquoi** : déjà traduit.
 - **Mises à jour faites par nos scripts** (minuterie quotidienne) et non par Signal, dont le système est coupé — **pourquoi** : la version officielle n'a pas le patch.
 - **Icônes recolorées à la compilation** (`scripts/icones.py`), hors du patch — **pourquoi** : pas de conflit si Signal change son logo, et une icône ratée ne bloque pas une mise à jour. `--dev` garde donc l'icône bleue.
+- **Heure de saisie gardée dans la base chiffrée de Signal** (`seenByTypingAt`) — **pourquoi** : Signal l'oublie après quelques secondes, et `localStorage` serait en clair. Un de mes messages ne compte que s'il a été distribué à la personne.
+- **« Signalz » n'est que le nom affiché** (menu, dock, notifications de mise à jour) ; dépôt, profil et `signal-vu-par.desktop` inchangés, tout comme le nom interne « Signal » — **pourquoi** : le profil associé et sa clé de chiffrement peuvent en dépendre.
 
 ## 4. Pièges rencontrés
 
@@ -58,6 +62,7 @@ Au survol : « Lu par … ». Au-delà de 12 photos sur un message : « +N ».
 - Sous GNOME/Wayland, l'icône vient du fichier `.desktop` dont le nom correspond à `desktopName` (`package.json`), pas de la fenêtre.
 - Avec son propre `.desktop`, l'appli prend au Signal officiel les liens `sgnl://` au lancement : `construire.sh` retire ces appels (un faux `xdg-settings` ne suffit pas, Electron passe par GIO).
 - `images/signal-logo-desktop-linux.png` n'a ni le dessin ni la taille de l'icône officielle : partir de `build/icons/png/512x512.png`. GNOME garde les images en mémoire : changer le nom du fichier quand l'icône change.
+- Impossible de savoir qui a vu une réaction : Signal ne le signale qu'aux propres appareils du lecteur.
 
 ## 5. Incertitudes / à faire
 

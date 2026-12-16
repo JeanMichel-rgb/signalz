@@ -1,9 +1,32 @@
+diff --git a/ts/models/conversations.preload.ts b/ts/models/conversations.preload.ts
+index 9b2893c..ca484aa 100644
+--- a/ts/models/conversations.preload.ts
++++ b/ts/models/conversations.preload.ts
+@@ -289,6 +289,7 @@ import { maybeNotify } from '../messages/maybeNotify.preload.ts';
+ import { missingCaseError } from '../util/missingCaseError.std.ts';
+ import * as Message from '../types/Message2.dom.ts';
+ import { itemStorage } from '../textsecure/Storage.dom.ts';
++import { rememberTyping } from '../util/seenByTyping.dom.ts';
+ import { isUsernameValid } from '../util/Username.std.ts';
+ import type { Emoji } from '../axo/emoji.std.ts';
+ import { keyTransparency } from '../services/keyTransparency.preload.ts';
+@@ -6158,6 +6159,10 @@ export class ConversationModel {
+       return;
+     }
+ 
++    if (isTyping && isGroup(this.attributes)) {
++      rememberTyping(this.id, sender.id);
++    }
++
+     const typingToken = `${sender.id}.${senderDevice}`;
+ 
+     this.contactTypingTimers ??= {};
 diff --git a/ts/state/selectors/seenBy.dom.ts b/ts/state/selectors/seenBy.dom.ts
 new file mode 100644
-index 0000000..690907f
+index 0000000..a75a4a9
 --- /dev/null
 +++ b/ts/state/selectors/seenBy.dom.ts
-@@ -0,0 +1,61 @@
+@@ -0,0 +1,67 @@
 +// Copyright 2026 Signal Messenger, LLC
 +// SPDX-License-Identifier: AGPL-3.0-only
 +
@@ -17,10 +40,13 @@ index 0000000..690907f
 +  getConversationSelector,
 +  getMessages,
 +} from './conversations.dom.ts';
++import { getItems } from './items.dom.ts';
 +import { getSelectedConversationId } from './nav.std.ts';
 +import { getUserConversationId } from './user.std.ts';
 +
 +const EMPTY: SeenByLookupType = {};
++
++const getTypingAt = createSelector(getItems, items => items.seenByTypingAt);
 +
 +/** Message ID -> members whose last seen message it is, in the open group */
 +export const getSeenByInSelectedGroup = createSelector(
@@ -30,13 +56,15 @@ index 0000000..690907f
 +  getConversationMessagesSelector,
 +  getMessages,
 +  getUserConversationId,
++  getTypingAt,
 +  (
 +    selectedId,
 +    conversationSelector,
 +    conversationByServiceId,
 +    conversationMessagesSelector,
 +    messages,
-+    ourConversationId
++    ourConversationId,
++    typingAt
 +  ): SeenByLookupType => {
 +    if (!selectedId) {
 +      return EMPTY;
@@ -62,6 +90,7 @@ index 0000000..690907f
 +      memberIds,
 +      messageIds: items,
 +      messages,
++      typingAtByMemberId: typingAt?.[selectedId],
 +    });
 +  }
 +);
@@ -179,15 +208,15 @@ index a18569e..6fe4dfd 100644
  });
 diff --git a/ts/test-mock/messaging/seen_by_test.node.ts b/ts/test-mock/messaging/seen_by_test.node.ts
 new file mode 100644
-index 0000000..6bfcc98
+index 0000000..bd17fe0
 --- /dev/null
 +++ b/ts/test-mock/messaging/seen_by_test.node.ts
-@@ -0,0 +1,145 @@
+@@ -0,0 +1,179 @@
 +// Copyright 2026 Signal Messenger, LLC
 +// SPDX-License-Identifier: AGPL-3.0-only
 +
 +import type { PrimaryDevice } from '@signalapp/mock-server';
-+import { ReceiptType, StorageState } from '@signalapp/mock-server';
++import { Proto, ReceiptType, StorageState } from '@signalapp/mock-server';
 +import { expect } from 'playwright/test';
 +
 +import type { App } from '../playwright.node.ts';
@@ -230,7 +259,7 @@ index 0000000..6bfcc98
 +      members: [phone, alice, bob, carol],
 +    });
 +    let state = StorageState.getEmpty()
-+      .updateAccount({ readReceipts: true })
++      .updateAccount({ readReceipts: true, typingIndicators: true })
 +      .addGroup(group, { whitelisted: true });
 +    for (const contact of [alice, bob, carol]) {
 +      state = state.addContact(contact, {
@@ -315,6 +344,28 @@ index 0000000..6bfcc98
 +    );
 +    await shot('3-bob-replied');
 +
++    // Typing without sending anything is enough
++    await carol.sendRaw(
++      desktop,
++      {
++        content: {
++          typingMessage: {
++            timestamp: BigInt(Date.now()),
++            action: Proto.TypingMessage.Action.STARTED,
++            groupId: Buffer.from(group.id, 'base64'),
++          },
++        },
++        pniSignatureMessage: null,
++        senderKeyDistributionMessage: null,
++      },
++      { timestamp: Date.now() }
++    );
++    await expect(
++      seenAt('reply from bob').locator('.module-Avatar')
++    ).toHaveCount(2);
++    await expect(seenAt('first message')).toHaveCount(0);
++    await shot('4-carol-typed');
++
 +    // Nothing in direct conversations
 +    await open(alice.device.aci);
 +    const direct = await send('direct message');
@@ -325,15 +376,27 @@ index 0000000..6bfcc98
 +      )
 +    ).toBeVisible();
 +    await expect(seenAt('direct message')).toHaveCount(0);
-+    await shot('4-direct');
++    await shot('5-direct');
++
++    // What we learned from typing survives a restart
++    await linkedApp.close();
++    app = await bootstrap.startApp();
++    const newPage = await app.getWindow();
++    await getLeftPane(newPage).getByTestId(group.id).dispatchEvent('click');
++    await expect(
++      newPage
++        .locator('[data-message-id]')
++        .filter({ hasText: 'reply from bob' })
++        .locator('[role="img"][aria-label^="Read by"] .module-Avatar')
++    ).toHaveCount(2);
 +  });
 +});
 diff --git a/ts/test-node/util/seenBy_test.std.ts b/ts/test-node/util/seenBy_test.std.ts
 new file mode 100644
-index 0000000..22b539e
+index 0000000..e9bb8f8
 --- /dev/null
 +++ b/ts/test-node/util/seenBy_test.std.ts
-@@ -0,0 +1,76 @@
+@@ -0,0 +1,105 @@
 +// Copyright 2026 Signal Messenger, LLC
 +// SPDX-License-Identifier: AGPL-3.0-only
 +
@@ -350,8 +413,16 @@ index 0000000..22b539e
 +    aci === aliceAci ? 'alice' : undefined;
 +  const run = (
 +    messageIds: Array<string>,
-+    messages: Parameters<typeof getSeenBy>[0]['messages']
-+  ) => getSeenBy({ getConversationId, memberIds, messageIds, messages });
++    messages: Parameters<typeof getSeenBy>[0]['messages'],
++    typingAtByMemberId?: Record<string, number>
++  ) =>
++    getSeenBy({
++      getConversationId,
++      memberIds,
++      messageIds,
++      messages,
++      typingAtByMemberId,
++    });
 +
 +  const sent = (states: Record<string, SendStatus>) => ({
 +    type: 'outgoing',
@@ -395,6 +466,27 @@ index 0000000..22b539e
 +    );
 +  });
 +
++  it('places typing members at the newest message they had received', () => {
++    const { Delivered, Sent, Read } = SendStatus;
++    const messages = {
++      m1: { type: 'incoming', received_at_ms: 10 },
++      m2: {
++        ...sent({ alice: Delivered, bob: Sent, carol: Read }),
++        received_at_ms: 20,
++      },
++      m3: { type: 'incoming', received_at_ms: 30 },
++    };
++    assert.deepEqual(
++      run(['m1', 'm2', 'm3'], messages, { alice: 25, bob: 25, carol: 15 }),
++      { m2: ['carol', 'alice'], m1: ['bob'] }
++    );
++    assert.deepEqual(run(['m1', 'm2', 'm3'], messages, { bob: 30 }), {
++      m3: ['bob'],
++      m2: ['carol'],
++    });
++    assert.deepEqual(run(['m1'], messages, { alice: 5 }), {});
++  });
++
 +  it('remembers who read a message before it was edited', () => {
 +    assert.deepEqual(
 +      run(['m1'], {
@@ -410,12 +502,33 @@ index 0000000..22b539e
 +    );
 +  });
 +});
+diff --git a/ts/types/StorageKeys.std.ts b/ts/types/StorageKeys.std.ts
+index 5ee4e22..a6e73b6 100644
+--- a/ts/types/StorageKeys.std.ts
++++ b/ts/types/StorageKeys.std.ts
+@@ -241,6 +241,8 @@ export type StorageAccessType = {
+     deleteSync?: never;
+     ssre2?: never;
+   };
++  // Group conversation ID -> member conversation ID -> last time they were typing
++  seenByTypingAt: Record<string, Record<string, number>>;
+   releaseNotesNextFetchTime: number;
+   releaseNotesVersionWatermark: string;
+   releaseNotesPreviousManifestHash: string;
+@@ -489,6 +491,7 @@ export const STORAGE_KEYS_TO_PRESERVE_WHEN_PRIMARY = [
+ ] as const satisfies ReadonlyArray<keyof StorageAccessType>;
+ 
+ const STORAGE_KEYS_TO_REMOVE_AFTER_UNLINK = [
++  'seenByTypingAt',
+   'unreadRemindersEnabledAt',
+   'lastCallQualitySurveyTime',
+   'lastCallQualityFailureSurveyTime',
 diff --git a/ts/util/seenBy.std.ts b/ts/util/seenBy.std.ts
 new file mode 100644
-index 0000000..c3b09f2
+index 0000000..814309f
 --- /dev/null
 +++ b/ts/util/seenBy.std.ts
-@@ -0,0 +1,92 @@
+@@ -0,0 +1,121 @@
 +// Copyright 2026 Signal Messenger, LLC
 +// SPDX-License-Identifier: AGPL-3.0-only
 +
@@ -423,11 +536,13 @@ index 0000000..c3b09f2
 +
 +import type { ServiceIdString } from '../types/ServiceId.std.ts';
 +import type { SendStateByConversationId } from '../messages/MessageSendState.std.ts';
-+import { SendStatus } from '../messages/MessageSendState.std.ts';
++import { SendStatus, isDelivered } from '../messages/MessageSendState.std.ts';
 +
 +type SeenByMessageType = ReadonlyDeep<{
 +  type: string;
 +  sourceServiceId?: ServiceIdString;
++  sent_at?: number;
++  received_at_ms?: number;
 +  sendStateByConversationId?: SendStateByConversationId;
 +  editHistory?: ReadonlyArray<{
 +    sendStateByConversationId?: SendStateByConversationId;
@@ -452,16 +567,36 @@ index 0000000..c3b09f2
 +  }
 +}
 +
++/** Was this message already on the member's screen when they were last typing? */
++function wasThereWhenTyping(
++  message: SeenByMessageType,
++  memberId: string,
++  typingAt: number | undefined
++): boolean {
++  const messageAt = message.received_at_ms ?? message.sent_at;
++  if (typingAt == null || messageAt == null || messageAt > typingAt) {
++    return false;
++  }
++  if (message.type === 'incoming') {
++    return true;
++  }
++  // They may be typing while our message has not reached them
++  const status = message.sendStateByConversationId?.[memberId]?.status;
++  return status != null && status !== SendStatus.Skipped && isDelivered(status);
++}
++
 +/**
-+ * For each group member, finds the newest loaded message that we know they have seen:
-+ * one of ours that they read, one that they sent, or one that they reacted to. Signal
-+ * only sends read receipts to the author of a message, so nothing more can be known.
++ * For each group member, finds the newest loaded message that they have seen: one of ours
++ * that they read, one that they sent, one that they reacted to, or the newest one when
++ * they were last typing (very likely, not certain). Signal only sends read receipts to
++ * the author of a message, so nothing more can be known.
 + */
 +export function getSeenBy({
 +  getConversationId,
 +  memberIds,
 +  messageIds,
 +  messages,
++  typingAtByMemberId = {},
 +}: {
 +  getConversationId: (serviceId: ServiceIdString) => string | undefined;
 +  // Conversation IDs of the members, without ourselves
@@ -469,6 +604,8 @@ index 0000000..c3b09f2
 +  // From oldest to newest
 +  messageIds: ReadonlyArray<string>;
 +  messages: Readonly<Record<string, SeenByMessageType | undefined>>;
++  // Last time each member was typing in this group
++  typingAtByMemberId?: Readonly<Record<string, number>>;
 +}): SeenByLookupType {
 +  const result: Record<string, Array<string>> = {};
 +  const remaining = new Set(memberIds);
@@ -499,6 +636,11 @@ index 0000000..c3b09f2
 +    for (const { fromId } of message.reactions ?? []) {
 +      seenBy.add(fromId);
 +    }
++    for (const id of remaining) {
++      if (wasThereWhenTyping(message, id, typingAtByMemberId[id])) {
++        seenBy.add(id);
++      }
++    }
 +
 +    const newlyPlaced = [...seenBy].filter(id => remaining.delete(id));
 +    if (newlyPlaced.length > 0) {
@@ -507,4 +649,29 @@ index 0000000..c3b09f2
 +  }
 +
 +  return result;
++}
+diff --git a/ts/util/seenByTyping.dom.ts b/ts/util/seenByTyping.dom.ts
+new file mode 100644
+index 0000000..1481caf
+--- /dev/null
++++ b/ts/util/seenByTyping.dom.ts
+@@ -0,0 +1,19 @@
++// Copyright 2026 Signal Messenger, LLC
++// SPDX-License-Identifier: AGPL-3.0-only
++
++import { itemStorage } from '../textsecure/Storage.dom.ts';
++import { drop } from './drop.std.ts';
++
++/**
++ * Someone typing in a group has it open, so they have most likely seen its newest
++ * message. Signal forgets typing after a few seconds: remember the time here.
++ */
++export function rememberTyping(groupId: string, senderId: string): void {
++  const previous = itemStorage.get('seenByTypingAt') ?? {};
++  drop(
++    itemStorage.put('seenByTypingAt', {
++      ...previous,
++      [groupId]: { ...previous[groupId], [senderId]: Date.now() },
++    })
++  );
 +}

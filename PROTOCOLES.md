@@ -61,7 +61,7 @@ Teste `Signal-Desktop/` (ou le dossier donné), sans fenêtre, avec un faux serv
 1. Modifier dans `Signal-Desktop/`.
 2. `scripts/tester.sh` (compile aussi), puis `scripts/lancer.sh --dev` pour voir.
 3. `scripts/exporter-patch.sh`, puis committer `patches/vu-par.patch`.
-4. Pour l'utiliser au quotidien sans attendre la prochaine version de Signal : fermer l'appli, supprimer le lien `versions/actuelle`, puis `scripts/mettre-a-jour.sh`.
+4. Pour l'utiliser au quotidien sans attendre la prochaine version de Signal : `RECONSTRUIRE=1 scripts/mettre-a-jour.sh`, puis fermer et rouvrir l'appli.
 
 ## Mises à jour de Signal
 

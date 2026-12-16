@@ -15,7 +15,7 @@ Signal Desktop modifié, pour un usage personnel : dans les groupes (pas les MP)
 | Versions utilisées | `versions/` | Compilées par la mise à jour automatique, `actuelle` = celle lancée (ignoré par git) |
 | Outils | `outils/` | Node et pnpm exigés par Signal, bac à sable autorisé (ignoré par git) |
 
-Dans `Signal-Desktop/` : calcul dans `ts/util/seenBy.std.ts`, sélecteur dans `ts/state/selectors/seenBy.dom.ts`, affichage dans `ts/state/smart/SeenByAvatars.dom.tsx`, branché dans `ts/state/smart/TimelineItem.preload.tsx`.
+Dans `Signal-Desktop/` : calcul dans `ts/util/seenBy.std.ts`, sélecteur dans `ts/state/selectors/seenBy.dom.ts`, affichage dans `ts/state/smart/SeenByAvatars.dom.tsx`, branché dans `ts/state/smart/TimelineItem.preload.tsx`. Heures de saisie : `ts/util/seenByTyping.dom.ts`, appelé par `ts/models/conversations.preload.ts`.
 
 ## Fichiers à lire et tenir à jour
 

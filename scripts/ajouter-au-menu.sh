@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Ajoute « Signal vu par » au menu des applications, avec son icône noir et blanc.
+# Ajoute « Signalz » au menu des applications, avec son icône noir et blanc.
 set -euo pipefail
 source "$(dirname "$0")/commun.sh"
 donnees="${XDG_DATA_HOME:-$HOME/.local/share}"
@@ -11,7 +11,7 @@ cp "$VERSIONS/actuelle/images/signal-logo-desktop-linux.png" "$icone"
 cat > "$donnees/applications/signal-vu-par.desktop" <<FIN
 [Desktop Entry]
 Type=Application
-Name=Signal vu par
+Name=Signalz
 Comment=Signal avec les photos « vu par » dans les groupes
 Exec="$RACINE/scripts/lancer.sh"
 Icon=$icone
