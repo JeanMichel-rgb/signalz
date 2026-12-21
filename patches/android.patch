@@ -1,0 +1,1031 @@
+diff --git a/app/src/androidTest/java/org/thoughtcrime/securesms/SignalInstrumentationApplicationContext.kt b/app/src/androidTest/java/org/thoughtcrime/securesms/SignalInstrumentationApplicationContext.kt
+index f675ce8..48b037b 100644
+--- a/app/src/androidTest/java/org/thoughtcrime/securesms/SignalInstrumentationApplicationContext.kt
++++ b/app/src/androidTest/java/org/thoughtcrime/securesms/SignalInstrumentationApplicationContext.kt
+@@ -13,6 +13,7 @@ import org.thoughtcrime.securesms.dependencies.InstrumentationApplicationDepende
+ import org.thoughtcrime.securesms.keyvalue.SignalStore
+ import org.thoughtcrime.securesms.logging.CustomSignalProtocolLogger
+ import org.thoughtcrime.securesms.logging.PersistentLogger
++import org.thoughtcrime.securesms.notifications.NotificationChannels
+ import org.thoughtcrime.securesms.testing.InMemoryLogger
+ import org.thoughtcrime.securesms.testing.TestRemoteConfig
+ import org.thoughtcrime.securesms.util.Environment
+@@ -35,7 +36,10 @@ class SignalInstrumentationApplicationContext : ApplicationContext() {
+ 
+   override fun initializeAppDependencies() {
+     val default = ApplicationDependencyProvider(this)
+-    AppDependencies.init(this, InstrumentationApplicationDependencyProvider(this, default))
++    AppDependencies.init(InstrumentationApplicationDependencyProvider(this, default))
++    super.initializeAppDependencies()
++    // Creates the channels, or the connection service crashes
++    NotificationChannels.getInstance()
+     AppDependencies.deadlockDetector.start()
+ 
+     // Stage any test-declared remote config into the store to be read in RemoteConfig.init().
+@@ -47,6 +51,12 @@ class SignalInstrumentationApplicationContext : ApplicationContext() {
+   }
+ 
+   override fun initializeLogging(locked: Boolean) {
++    if (locked) {
++      // The persistent log is encrypted: not available yet
++      Log.initialize(AndroidLogger)
++      return
++    }
++
+     Log.initialize({ true }, AndroidLogger, PersistentLogger.getInstance(this), inMemoryLogger)
+ 
+     SignalProtocolLoggerProvider.setProvider(CustomSignalProtocolLogger())
+diff --git a/app/src/androidTest/java/org/thoughtcrime/securesms/conversation/v2/seenby/SeenByInstrumentationTest.kt b/app/src/androidTest/java/org/thoughtcrime/securesms/conversation/v2/seenby/SeenByInstrumentationTest.kt
+new file mode 100644
+index 0000000..6d0d9aa
+--- /dev/null
++++ b/app/src/androidTest/java/org/thoughtcrime/securesms/conversation/v2/seenby/SeenByInstrumentationTest.kt
+@@ -0,0 +1,182 @@
++/*
++ * Copyright 2026 Signal Messenger, LLC
++ * SPDX-License-Identifier: AGPL-3.0-only
++ */
++
++package org.thoughtcrime.securesms.conversation.v2.seenby
++
++import android.content.Intent
++import android.widget.TextView
++import androidx.recyclerview.widget.RecyclerView
++import androidx.test.ext.junit.runners.AndroidJUnit4
++import androidx.test.platform.app.InstrumentationRegistry
++import androidx.test.runner.lifecycle.ActivityLifecycleMonitorRegistry
++import androidx.test.runner.lifecycle.Stage
++import org.junit.Assert.assertEquals
++import org.junit.Assert.assertTrue
++import org.junit.Rule
++import org.junit.Test
++import org.junit.runner.RunWith
++import org.signal.core.models.recipients.RecipientId
++import org.thoughtcrime.securesms.MainActivity
++import org.thoughtcrime.securesms.R
++import org.thoughtcrime.securesms.conversation.ConversationIntents
++import org.thoughtcrime.securesms.database.MessageType
++import org.thoughtcrime.securesms.database.SignalDatabase
++import org.thoughtcrime.securesms.groups.GroupId
++import org.thoughtcrime.securesms.keyvalue.SignalStore
++import org.thoughtcrime.securesms.mms.IncomingMessage
++import org.thoughtcrime.securesms.mms.OutgoingMessage
++import org.thoughtcrime.securesms.recipients.Recipient
++import org.thoughtcrime.securesms.testing.GroupTestingUtils
++import org.thoughtcrime.securesms.testing.GroupTestingUtils.asMember
++import org.thoughtcrime.securesms.testing.SignalActivityRule
++
++/** Opens a real group conversation and follows the photos, from the database to the screen. */
++@RunWith(AndroidJUnit4::class)
++class SeenByInstrumentationTest {
++
++  @get:Rule
++  val harness = SignalActivityRule(othersCount = 3)
++
++  private val instrumentation = InstrumentationRegistry.getInstrumentation()
++
++  @Test
++  fun followsTheLastMessageSeenByEachMember() {
++    val (alice, bob, carol) = harness.others
++    val group = GroupTestingUtils.insertGroup(0, harness.self.asMember(), alice.asMember(), bob.asMember(), carol.asMember())
++    val groupRecipient = Recipient.resolved(group.recipientId)
++    val threadId = SignalDatabase.threads.getOrCreateThreadIdFor(groupRecipient)
++    val start = System.currentTimeMillis() - 60_000
++
++    val first = insertOutgoing(groupRecipient, threadId, "first message", start)
++    val second = insertOutgoing(groupRecipient, threadId, "second message", start + 1)
++    read(alice, start)
++    read(bob, start)
++    read(carol, start)
++    read(alice, start + 1)
++    open(group.recipientId)
++    awaitPlaces(mapOf(second to setOf(alice), first to setOf(bob, carol)))
++    screenshot("1-read")
++
++    val reply = insertIncoming(threadId, group.groupId, bob, "reply from bob", start + 2)
++    awaitPlaces(mapOf(reply to setOf(bob), second to setOf(alice), first to setOf(carol)))
++
++    // Typing without sending anything is enough
++    SeenByTyping.remember(threadId, carol)
++    awaitPlaces(mapOf(reply to setOf(bob, carol), second to setOf(alice)))
++    screenshot("2-typed")
++
++    // Tapping a photo shows the name of that person only
++    val name = Recipient.resolved(alice).getDisplayName(harness.context)
++    val (x, y) = await("photo of alice") {
++      val target = decoration()?.targets?.singleOrNull { it.names == name } ?: return@await null
++      val location = IntArray(2).also { recycler()!!.getLocationOnScreen(it) }
++      location[0] + target.bounds.centerX() to location[1] + target.bounds.centerY()
++    }
++    shell("input tap $x $y")
++    val shown = await("name of alice") {
++      decoration()?.namePopup?.takeIf { it.isShowing }?.let { (it.contentView as TextView).text.toString() }
++    }
++    assertEquals(name, shown)
++    screenshot("3-name")
++  }
++
++  @Test
++  fun showsNothingInDirectConversations() {
++    val alice = Recipient.resolved(harness.others.first())
++    val threadId = SignalDatabase.threads.getOrCreateThreadIdFor(alice)
++    val sentAt = System.currentTimeMillis() - 60_000
++    insertOutgoing(alice, threadId, "direct message", sentAt)
++    read(alice.id, sentAt)
++    open(alice.id)
++    await("conversation") { recycler()?.takeIf { it.childCount > 0 } }
++    // Long enough for the places to be computed
++    Thread.sleep(2000)
++    instrumentation.runOnMainSync { assertTrue(decoration()!!.viewersByMessageId.isEmpty()) }
++  }
++
++  private fun insertOutgoing(to: Recipient, threadId: Long, body: String, time: Long): Long {
++    val message = OutgoingMessage.text(threadRecipient = to, body = body, expiresIn = 0, sentTimeMillis = time)
++    return SignalDatabase.messages.insertMessageOutbox(message, threadId).messageId.also { SignalDatabase.messages.markAsSent(it, true) }
++  }
++
++  private fun insertIncoming(threadId: Long, groupId: GroupId, from: RecipientId, body: String, time: Long): Long {
++    val message = IncomingMessage(
++      type = MessageType.NORMAL,
++      from = from,
++      sentTimeMillis = time,
++      serverTimeMillis = time,
++      // Like for our own messages, which the database dates from their insertion
++      receivedTimeMillis = System.currentTimeMillis(),
++      groupId = groupId,
++      body = body
++    )
++    return SignalDatabase.messages.insertMessageInbox(message, threadId).get().messageId
++  }
++
++  private fun read(by: RecipientId, sentAt: Long) {
++    SignalDatabase.messages.incrementReadReceiptCount(sentAt, by, System.currentTimeMillis())
++  }
++
++  private fun open(recipientId: RecipientId) {
++    // For the screenshots
++    SignalStore.settings.isScreenSecurityEnabled = false
++    val conversation = ConversationIntents.createBuilder(harness.context, recipientId, -1L).blockingGet().build()
++    harness.application.startActivity(
++      Intent(harness.context, MainActivity::class.java).apply {
++        action = ConversationIntents.ACTION
++        putExtras(conversation)
++        addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
++      }
++    )
++  }
++
++  private fun recycler(): RecyclerView? {
++    return ActivityLifecycleMonitorRegistry.getInstance()
++      .getActivitiesInStage(Stage.RESUMED)
++      .filterIsInstance<MainActivity>()
++      .firstOrNull()
++      ?.findViewById(R.id.conversation_item_recycler)
++  }
++
++  private fun decoration(): SeenByDecoration? {
++    val recycler = recycler() ?: return null
++    return (0 until recycler.itemDecorationCount).firstNotNullOfOrNull { recycler.getItemDecorationAt(it) as? SeenByDecoration }
++  }
++
++  private fun awaitPlaces(expected: Map<Long, Set<RecipientId>>) {
++    var last: Map<Long, Set<RecipientId>>? = null
++    try {
++      await("places") {
++        last = decoration()?.viewersByMessageId?.mapValues { (_, viewers) -> viewers.map { it.recipient.id }.toSet() }
++        last.takeIf { it == expected }
++      }
++    } catch (e: AssertionError) {
++      throw AssertionError("Expected $expected but was $last", e)
++    }
++  }
++
++  /** Polls [block] on the main thread until it returns non-null. */
++  private fun <T : Any> await(description: String, block: () -> T?): T {
++    val deadline = System.currentTimeMillis() + 20_000
++    while (System.currentTimeMillis() < deadline) {
++      var value: T? = null
++      instrumentation.runOnMainSync { value = block() }
++      value?.let { return it }
++      Thread.sleep(100)
++    }
++    throw AssertionError("Timed out waiting for $description")
++  }
++
++  private fun shell(command: String) {
++    instrumentation.uiAutomation.executeShellCommand(command).use { output ->
++      android.os.ParcelFileDescriptor.AutoCloseInputStream(output).readBytes()
++    }
++  }
++
++  private fun screenshot(name: String) {
++    instrumentation.waitForIdleSync()
++    shell("screencap -p /data/local/tmp/seenby-$name.png")
++  }
++}
+diff --git a/app/src/androidTest/java/org/thoughtcrime/securesms/testing/SignalActivityRule.kt b/app/src/androidTest/java/org/thoughtcrime/securesms/testing/SignalActivityRule.kt
+index 02a9952..d92764d 100644
+--- a/app/src/androidTest/java/org/thoughtcrime/securesms/testing/SignalActivityRule.kt
++++ b/app/src/androidTest/java/org/thoughtcrime/securesms/testing/SignalActivityRule.kt
+@@ -80,9 +80,8 @@ class SignalActivityRule(private val othersCount: Int = 4, private val createGro
+   }
+ 
+   private fun setupSelf(): Recipient {
+-    ApplicationDependencies.getNetworkManager().isNetworkEnabled = true
+-
+     SecurePreferenceManager.getSecurePreferences(application).edit().putBoolean("pref_prompted_push_registration", true).commit()
++    SignalStore.registration.hasPromptedPushRegistration = true
+     // MOLLY: Test runner SignalTestRunner initializes MasterSecret
+ 
+     SignalStore.account.generateAciIdentityKeyIfNecessary()
+diff --git a/app/src/main/java/org/thoughtcrime/securesms/conversation/v2/ConversationFragment.kt b/app/src/main/java/org/thoughtcrime/securesms/conversation/v2/ConversationFragment.kt
+index e20ed3e..66c8538 100644
+--- a/app/src/main/java/org/thoughtcrime/securesms/conversation/v2/ConversationFragment.kt
++++ b/app/src/main/java/org/thoughtcrime/securesms/conversation/v2/ConversationFragment.kt
+@@ -274,6 +274,7 @@ import org.thoughtcrime.securesms.conversation.v2.groups.ConversationGroupViewMo
+ import org.thoughtcrime.securesms.conversation.v2.items.ChatColorsDrawable
+ import org.thoughtcrime.securesms.conversation.v2.items.InteractiveConversationElement
+ import org.thoughtcrime.securesms.conversation.v2.keyboard.AttachmentKeyboardFragment
++import org.thoughtcrime.securesms.conversation.v2.seenby.SeenByDecoration
+ import org.thoughtcrime.securesms.database.DraftTable
+ import org.thoughtcrime.securesms.database.SignalDatabase
+ import org.thoughtcrime.securesms.database.StickerTables
+@@ -605,6 +606,7 @@ class ConversationFragment :
+   private lateinit var multiselectItemDecoration: MultiselectItemDecoration
+   private lateinit var conversationHeaderPositionDecoration: ConversationHeaderPositionDecoration
+   private lateinit var conversationItemDecorations: ConversationItemDecorations
++  private lateinit var seenByDecoration: SeenByDecoration
+   private lateinit var optionsMenuCallback: ConversationOptionsMenuCallback
+ 
+   private lateinit var mainNavigationEventSink: MainNavigationEventSink
+@@ -1635,6 +1637,7 @@ class ConversationFragment :
+         adapter.submitList(it) {
+           scrollToPositionDelegate.notifyListCommitted()
+           conversationItemDecorations.currentItems = it
++          seenByDecoration.setItems(it)
+ 
+           if (firstRender) {
+             firstRender = false
+@@ -2823,6 +2826,7 @@ class ConversationFragment :
+ 
+     conversationItemDecorations = ConversationItemDecorations(hasWallpaper = args.hasWallpaper)
+     binding.conversationItemRecycler.addItemDecoration(conversationItemDecorations, 0)
++    seenByDecoration = SeenByDecoration.attach(binding.conversationItemRecycler, args.threadId, viewLifecycleOwner)
+   }
+ 
+   private fun initializeSearch() {
+diff --git a/app/src/main/java/org/thoughtcrime/securesms/conversation/v2/seenby/SeenBy.kt b/app/src/main/java/org/thoughtcrime/securesms/conversation/v2/seenby/SeenBy.kt
+new file mode 100644
+index 0000000..48f1baf
+--- /dev/null
++++ b/app/src/main/java/org/thoughtcrime/securesms/conversation/v2/seenby/SeenBy.kt
+@@ -0,0 +1,83 @@
++/*
++ * Copyright 2026 Signal Messenger, LLC
++ * SPDX-License-Identifier: AGPL-3.0-only
++ */
++
++package org.thoughtcrime.securesms.conversation.v2.seenby
++
++/**
++ * For each group member, finds the newest loaded message that they have seen. Same rules as `ts/util/seenBy.std.ts` in
++ * the desktop version: both must pass the cases of `regles/vu-par.json`.
++ */
++object SeenBy {
++
++  enum class Status(val isDelivered: Boolean = false, val isRead: Boolean = false) {
++    Pending,
++    Failed,
++    Sent,
++    Delivered(isDelivered = true),
++    Read(isDelivered = true, isRead = true),
++    Viewed(isDelivered = true, isRead = true),
++    Skipped
++  }
++
++  data class Message<M>(
++    val id: Long,
++    val isOutgoing: Boolean,
++    /** Only for incoming messages */
++    val authorId: M? = null,
++    val receivedAt: Long? = null,
++    /** Only for outgoing messages */
++    val statuses: Map<M, Status> = emptyMap(),
++    /** Editing a message starts over with new statuses: these are the old ones */
++    val previousStatuses: List<Map<M, Status>> = emptyList(),
++    val reactionAuthorIds: List<M> = emptyList()
++  )
++
++  /**
++   * @param memberIds members of the group, without ourselves
++   * @param newestFirst messages without the notifications; only read until everyone has been placed
++   * @param typingAt last time each member was typing in this group
++   */
++  fun <M> compute(memberIds: Set<M>, newestFirst: Sequence<Message<M>>, typingAt: Map<M, Long> = emptyMap()): Map<Long, List<M>> {
++    val result = LinkedHashMap<Long, List<M>>()
++    val remaining = LinkedHashSet(memberIds)
++
++    if (remaining.isEmpty()) {
++      return result
++    }
++
++    for (message in newestFirst) {
++      val seenBy = LinkedHashSet<M>()
++
++      if (message.isOutgoing) {
++        (listOf(message.statuses) + message.previousStatuses).forEach { statuses ->
++          statuses.filterValues { it.isRead }.keys.let(seenBy::addAll)
++        }
++      } else if (message.authorId != null) {
++        seenBy += message.authorId
++      }
++      seenBy += message.reactionAuthorIds
++      seenBy += remaining.filter { wasThereWhenTyping(message, it, typingAt[it]) }
++
++      val newlyPlaced = seenBy.filter { remaining.remove(it) }
++      if (newlyPlaced.isNotEmpty()) {
++        result[message.id] = newlyPlaced
++      }
++      if (remaining.isEmpty()) {
++        break
++      }
++    }
++
++    return result
++  }
++
++  /** Was this message already on the member's screen when they were last typing? */
++  private fun <M> wasThereWhenTyping(message: Message<M>, memberId: M, typingAt: Long?): Boolean {
++    if (typingAt == null || message.receivedAt == null || message.receivedAt > typingAt) {
++      return false
++    }
++    // They may be typing while our message has not reached them
++    return !message.isOutgoing || message.statuses[memberId]?.isDelivered == true
++  }
++}
+diff --git a/app/src/main/java/org/thoughtcrime/securesms/conversation/v2/seenby/SeenByDecoration.kt b/app/src/main/java/org/thoughtcrime/securesms/conversation/v2/seenby/SeenByDecoration.kt
+new file mode 100644
+index 0000000..05fbf80
+--- /dev/null
++++ b/app/src/main/java/org/thoughtcrime/securesms/conversation/v2/seenby/SeenByDecoration.kt
+@@ -0,0 +1,245 @@
++/*
++ * Copyright 2026 Signal Messenger, LLC
++ * SPDX-License-Identifier: AGPL-3.0-only
++ */
++
++package org.thoughtcrime.securesms.conversation.v2.seenby
++
++import android.graphics.Canvas
++import android.graphics.Paint
++import android.graphics.Rect
++import android.graphics.drawable.Drawable
++import android.graphics.drawable.GradientDrawable
++import android.view.GestureDetector
++import android.view.Gravity
++import android.view.MotionEvent
++import android.view.View
++import android.view.ViewGroup
++import android.widget.PopupWindow
++import android.widget.TextView
++import androidx.annotation.VisibleForTesting
++import androidx.core.graphics.withTranslation
++import androidx.lifecycle.DefaultLifecycleObserver
++import androidx.lifecycle.LifecycleOwner
++import androidx.lifecycle.lifecycleScope
++import androidx.recyclerview.widget.RecyclerView
++import com.bumptech.glide.Glide
++import com.bumptech.glide.request.target.CustomTarget
++import com.bumptech.glide.request.transition.Transition
++import kotlinx.coroutines.channels.Channel
++import kotlinx.coroutines.flow.filter
++import kotlinx.coroutines.launch
++import kotlinx.coroutines.withContext
++import org.signal.core.ui.util.ThemeUtil
++import org.signal.core.util.concurrent.SignalDispatchers
++import org.signal.core.util.dp
++import org.thoughtcrime.securesms.avatar.fallback.FallbackAvatarDrawable
++import org.thoughtcrime.securesms.conversation.colors.AvatarGradientColors
++import org.thoughtcrime.securesms.conversation.v2.ConversationTypingIndicatorAdapter
++import org.thoughtcrime.securesms.conversation.v2.data.ConversationMessageElement
++import org.thoughtcrime.securesms.conversation.v2.seenby.SeenByRepository.Viewer
++import org.thoughtcrime.securesms.util.adapter.mapping.MappingModel
++
++/**
++ * In groups, shows the photo of each member below the last message that they have seen. Tapping a photo shows the name.
++ * Drawn as a decoration, like the date headers, to leave the many message layouts alone.
++ */
++class SeenByDecoration private constructor(
++  private val recycler: RecyclerView,
++  threadId: Long
++) : RecyclerView.ItemDecoration(), RecyclerView.OnItemTouchListener, DefaultLifecycleObserver {
++
++  companion object {
++    private const val MAX_AVATARS = 12
++    private const val NAME_DURATION_MS = 3000L
++    private val AVATAR_SIZE = 20.dp
++    private val AVATAR_GAP = 2.dp
++    private val ROW_HEIGHT = 24.dp
++    private val SIDE_MARGIN = 16.dp
++
++    @JvmStatic
++    fun attach(recycler: RecyclerView, threadId: Long, lifecycleOwner: LifecycleOwner): SeenByDecoration {
++      val decoration = SeenByDecoration(recycler, threadId)
++      recycler.addItemDecoration(decoration)
++      recycler.addOnItemTouchListener(decoration)
++      lifecycleOwner.lifecycle.addObserver(decoration)
++      lifecycleOwner.lifecycleScope.launch { decoration.keepUpToDate() }
++      lifecycleOwner.lifecycleScope.launch {
++        SeenByTyping.changes.filter { it == threadId }.collect { decoration.refresh.trySend(Unit) }
++      }
++      return decoration
++    }
++  }
++
++  @VisibleForTesting
++  internal class Target(val bounds: Rect, val names: String)
++
++  private val context = recycler.context
++  private val repository = SeenByRepository(context.applicationContext, threadId)
++  private val refresh = Channel<Unit>(Channel.CONFLATED)
++
++  private var items: List<MappingModel<*>?> = emptyList()
++
++  @VisibleForTesting
++  internal var viewersByMessageId: Map<Long, List<Viewer>> = emptyMap()
++    private set
++
++  private val avatars = HashMap<Viewer, Drawable>()
++
++  @VisibleForTesting
++  internal val targets = ArrayList<Target>()
++
++  @VisibleForTesting
++  internal var namePopup: PopupWindow? = null
++    private set
++
++  private val countPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
++    color = ThemeUtil.getThemedColor(context, com.google.android.material.R.attr.colorOnSurfaceVariant)
++    textSize = 12 * context.resources.displayMetrics.density * context.resources.configuration.fontScale
++  }
++
++  private val tapDetector = GestureDetector(
++    context,
++    object : GestureDetector.SimpleOnGestureListener() {
++      override fun onSingleTapUp(event: MotionEvent): Boolean {
++        val target = targets.firstOrNull { it.bounds.contains(event.x.toInt(), event.y.toInt()) } ?: return false
++        showNames(target)
++        return true
++      }
++    }
++  )
++
++  /** Must be called with each new list, newest message first. */
++  fun setItems(items: List<MappingModel<*>?>) {
++    this.items = items
++    refresh.trySend(Unit)
++  }
++
++  private suspend fun keepUpToDate() {
++    for (unused in refresh) {
++      val currentItems = items
++      val viewers = withContext(SignalDispatchers.IO) { repository.load(currentItems) }
++      if (viewers != viewersByMessageId) {
++        viewersByMessageId = viewers
++        avatars.keys.retainAll(viewers.values.flatten().toSet())
++        recycler.invalidateItemDecorations()
++      }
++    }
++  }
++
++  private fun getViewers(child: View): List<Viewer> {
++    val viewHolder = recycler.getChildViewHolder(child)
++    if (viewHolder is ConversationTypingIndicatorAdapter.ViewHolder) {
++      return emptyList()
++    }
++    val element = items.getOrNull(viewHolder.bindingAdapterPosition) as? ConversationMessageElement
++    return element?.let { viewersByMessageId[it.conversationMessage.messageRecord.id] }.orEmpty()
++  }
++
++  override fun getItemOffsets(outRect: Rect, view: View, parent: RecyclerView, state: RecyclerView.State) {
++    outRect.set(0, 0, 0, if (getViewers(view).isEmpty()) 0 else ROW_HEIGHT)
++  }
++
++  override fun onDraw(canvas: Canvas, parent: RecyclerView, state: RecyclerView.State) {
++    targets.clear()
++    for (index in 0 until parent.childCount) {
++      val child = parent.getChildAt(index)
++      val viewers = getViewers(child)
++      if (viewers.isNotEmpty()) {
++        drawRow(canvas, parent, (child.y + child.height).toInt(), viewers)
++      }
++    }
++  }
++
++  private fun drawRow(canvas: Canvas, parent: RecyclerView, top: Int, viewers: List<Viewer>) {
++    val hidden = viewers.drop(MAX_AVATARS)
++    val count = "+${hidden.size}"
++    val countWidth = if (hidden.isEmpty()) 0 else countPaint.measureText(count).toInt() + AVATAR_GAP
++    val shown = viewers.take(MAX_AVATARS)
++    val width = shown.size * (AVATAR_SIZE + AVATAR_GAP) - AVATAR_GAP + countWidth
++    var left = if (parent.layoutDirection == View.LAYOUT_DIRECTION_RTL) SIDE_MARGIN else parent.width - SIDE_MARGIN - width
++
++    for (viewer in shown) {
++      val avatarTop = top + (ROW_HEIGHT - AVATAR_SIZE) / 2
++      // Not with the bounds: the drawable of the initials ignores their position
++      canvas.withTranslation(left.toFloat(), avatarTop.toFloat()) {
++        getAvatar(viewer).apply { setBounds(0, 0, AVATAR_SIZE, AVATAR_SIZE) }.draw(this)
++      }
++      targets += Target(Rect(left, top, left + AVATAR_SIZE + AVATAR_GAP, top + ROW_HEIGHT), viewer.name)
++      left += AVATAR_SIZE + AVATAR_GAP
++    }
++
++    if (hidden.isNotEmpty()) {
++      val baseline = top + (ROW_HEIGHT - countPaint.ascent() - countPaint.descent()) / 2
++      canvas.drawText(count, left.toFloat(), baseline, countPaint)
++      targets += Target(Rect(left, top, left + countWidth, top + ROW_HEIGHT), hidden.joinToString(", ") { it.name })
++    }
++  }
++
++  private fun getAvatar(viewer: Viewer): Drawable {
++    return avatars.getOrPut(viewer) {
++      if (viewer.shouldBlur && viewer.recipient.hasAvatar) {
++        AvatarGradientColors.getGradientDrawable(viewer.recipient)
++      } else {
++        if (viewer.photo != null && !viewer.shouldBlur) {
++          loadPhoto(viewer)
++        }
++        FallbackAvatarDrawable(context, viewer.recipient.getFallbackAvatar()).circleCrop()
++      }
++    }
++  }
++
++  private fun loadPhoto(viewer: Viewer) {
++    Glide
++      .with(recycler)
++      .load(viewer.photo)
++      .circleCrop()
++      .into(object : CustomTarget<Drawable>(AVATAR_SIZE, AVATAR_SIZE) {
++        override fun onResourceReady(resource: Drawable, transition: Transition<in Drawable>?) {
++          avatars[viewer] = resource
++          recycler.invalidate()
++        }
++
++        override fun onLoadCleared(placeholder: Drawable?) {
++          avatars.remove(viewer)
++        }
++      })
++  }
++
++  private fun showNames(target: Target) {
++    namePopup?.dismiss()
++
++    val text = TextView(context).apply {
++      text = target.names
++      setTextColor(0xFFFFFFFF.toInt())
++      textSize = 13f
++      maxWidth = recycler.width - 2 * SIDE_MARGIN
++      setPadding(10.dp, 6.dp, 10.dp, 6.dp)
++      background = GradientDrawable().apply {
++        setColor(0xF0333333.toInt())
++        cornerRadius = 14.dp.toFloat()
++      }
++      measure(View.MeasureSpec.UNSPECIFIED, View.MeasureSpec.UNSPECIFIED)
++    }
++    val location = IntArray(2).also { recycler.getLocationInWindow(it) }
++    val x = (target.bounds.centerX() - text.measuredWidth / 2).coerceIn(8.dp, maxOf(8.dp, recycler.width - 8.dp - text.measuredWidth))
++    val y = target.bounds.top - text.measuredHeight - 2.dp
++
++    val popup = PopupWindow(text, ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
++      isOutsideTouchable = true
++      showAtLocation(recycler, Gravity.NO_GRAVITY, location[0] + x, location[1] + y)
++    }
++    namePopup = popup
++    recycler.postDelayed({ popup.dismiss() }, NAME_DURATION_MS)
++  }
++
++  override fun onInterceptTouchEvent(recyclerView: RecyclerView, event: MotionEvent): Boolean = tapDetector.onTouchEvent(event)
++
++  override fun onTouchEvent(recyclerView: RecyclerView, event: MotionEvent) = Unit
++
++  override fun onRequestDisallowInterceptTouchEvent(disallowIntercept: Boolean) = Unit
++
++  override fun onDestroy(owner: LifecycleOwner) {
++    namePopup?.dismiss()
++  }
++}
+diff --git a/app/src/main/java/org/thoughtcrime/securesms/conversation/v2/seenby/SeenByRepository.kt b/app/src/main/java/org/thoughtcrime/securesms/conversation/v2/seenby/SeenByRepository.kt
+new file mode 100644
+index 0000000..6394944
+--- /dev/null
++++ b/app/src/main/java/org/thoughtcrime/securesms/conversation/v2/seenby/SeenByRepository.kt
+@@ -0,0 +1,105 @@
++/*
++ * Copyright 2026 Signal Messenger, LLC
++ * SPDX-License-Identifier: AGPL-3.0-only
++ */
++
++package org.thoughtcrime.securesms.conversation.v2.seenby
++
++import android.content.Context
++import androidx.annotation.WorkerThread
++import org.signal.core.models.recipients.RecipientId
++import org.thoughtcrime.securesms.contacts.avatars.ContactPhoto
++import org.thoughtcrime.securesms.conversation.v2.data.ConversationMessageElement
++import org.thoughtcrime.securesms.database.GroupReceiptTable
++import org.thoughtcrime.securesms.database.SignalDatabase
++import org.thoughtcrime.securesms.database.model.MessageRecord
++import org.thoughtcrime.securesms.profiles.AvatarHelper
++import org.thoughtcrime.securesms.recipients.Recipient
++import org.thoughtcrime.securesms.util.adapter.mapping.MappingModel
++
++/** Reads from the database what [SeenBy] needs. */
++class SeenByRepository(private val context: Context, private val threadId: Long) {
++
++  data class Viewer(
++    val recipient: Recipient,
++    val name: String,
++    val shouldBlur: Boolean,
++    /** Null without a photo to load */
++    val photo: ContactPhoto?
++  )
++
++  /** @param items the list on screen, newest first, with null for what is not loaded */
++  @WorkerThread
++  fun load(items: List<MappingModel<*>?>): Map<Long, List<Viewer>> {
++    val group = SignalDatabase.threads.getRecipientForThreadId(threadId)
++    if (group == null || !group.isPushV2Group) {
++      return emptyMap()
++    }
++
++    // Stop at the first gap: past it, we would show people too far up
++    val messages = items
++      .asSequence()
++      .takeWhile { it != null }
++      .filterIsInstance<ConversationMessageElement>()
++      .map { it.conversationMessage.messageRecord }
++      .filterNot { it.isUpdate }
++      .chunked(CHUNK_SIZE)
++      .flatMap { toMessages(it) }
++
++    return SeenBy
++      .compute(group.participantIds.toSet() - Recipient.self().id, messages, SeenByTyping.get(threadId))
++      .mapValues { (_, ids) -> ids.map { toViewer(Recipient.resolved(it)) } }
++  }
++
++  private fun toMessages(records: List<MessageRecord>): List<SeenBy.Message<RecipientId>> {
++    val previousIds = records
++      .filter { it.isOutgoing && it.isEditMessage }
++      .associate { it.id to getPreviousIds(it) }
++    val ids = records.filter { it.isOutgoing }.map { it.id } + previousIds.values.flatten()
++    val statuses = SignalDatabase.groupReceipts
++      .getGroupReceiptInfoForMessages(ids)
++      .mapValues { (_, receipts) -> receipts.associate { it.recipientId to toStatus(it.status) } }
++
++    return records.map { record ->
++      SeenBy.Message(
++        id = record.id,
++        isOutgoing = record.isOutgoing,
++        authorId = if (record.isOutgoing) null else record.fromRecipient.id,
++        receivedAt = record.dateReceived,
++        statuses = statuses[record.id].orEmpty(),
++        previousStatuses = previousIds[record.id].orEmpty().mapNotNull { statuses[it] },
++        reactionAuthorIds = record.reactions.map { it.author }
++      )
++    }
++  }
++
++  private fun getPreviousIds(record: MessageRecord): List<Long> {
++    val originalId = record.originalMessageId?.id ?: return emptyList()
++    return SignalDatabase.messages.getMessageEditHistory(originalId).use { reader -> reader.map { it.id } } - record.id
++  }
++
++  private fun toStatus(status: Int): SeenBy.Status {
++    return when (status) {
++      GroupReceiptTable.STATUS_UNDELIVERED -> SeenBy.Status.Sent
++      GroupReceiptTable.STATUS_DELIVERED -> SeenBy.Status.Delivered
++      GroupReceiptTable.STATUS_READ -> SeenBy.Status.Read
++      GroupReceiptTable.STATUS_VIEWED -> SeenBy.Status.Viewed
++      GroupReceiptTable.STATUS_SKIPPED -> SeenBy.Status.Skipped
++      GroupReceiptTable.STATUS_FAILED -> SeenBy.Status.Failed
++      else -> SeenBy.Status.Pending
++    }
++  }
++
++  private fun toViewer(recipient: Recipient): Viewer {
++    return Viewer(
++      recipient = recipient,
++      name = recipient.getDisplayName(context),
++      shouldBlur = recipient.shouldBlurAvatar,
++      photo = recipient.contactPhoto?.takeIf { AvatarHelper.hasAvatar(context, recipient.id) }
++    )
++  }
++
++  private companion object {
++    const val CHUNK_SIZE = 50
++  }
++}
+diff --git a/app/src/main/java/org/thoughtcrime/securesms/conversation/v2/seenby/SeenByTyping.kt b/app/src/main/java/org/thoughtcrime/securesms/conversation/v2/seenby/SeenByTyping.kt
+new file mode 100644
+index 0000000..2fb1a0f
+--- /dev/null
++++ b/app/src/main/java/org/thoughtcrime/securesms/conversation/v2/seenby/SeenByTyping.kt
+@@ -0,0 +1,48 @@
++/*
++ * Copyright 2026 Signal Messenger, LLC
++ * SPDX-License-Identifier: AGPL-3.0-only
++ */
++
++package org.thoughtcrime.securesms.conversation.v2.seenby
++
++import kotlinx.coroutines.channels.BufferOverflow
++import kotlinx.coroutines.flow.MutableSharedFlow
++import kotlinx.coroutines.flow.SharedFlow
++import org.signal.core.models.recipients.RecipientId
++import org.thoughtcrime.securesms.keyvalue.SignalStore
++
++/**
++ * Someone typing in a group has it open, so they have most likely seen its newest message. Signal forgets typing after
++ * a few seconds: remember the time here, in its encrypted store.
++ */
++object SeenByTyping {
++
++  private val _changes = MutableSharedFlow<Long>(extraBufferCapacity = 16, onBufferOverflow = BufferOverflow.DROP_OLDEST)
++
++  /** IDs of the threads where someone was just typing */
++  val changes: SharedFlow<Long> = _changes
++
++  @JvmStatic
++  @Synchronized
++  fun remember(threadId: Long, memberId: RecipientId) {
++    val typingAt = get(threadId) + (memberId to System.currentTimeMillis())
++    SignalStore.molly.store.beginWrite().putString(key(threadId), encode(typingAt.mapKeys { it.key.toLong() })).apply()
++    _changes.tryEmit(threadId)
++  }
++
++  fun get(threadId: Long): Map<RecipientId, Long> {
++    return decode(SignalStore.molly.store.getString(key(threadId), null)).mapKeys { RecipientId.from(it.key) }
++  }
++
++  private fun key(threadId: Long) = "seen_by.typing_at.$threadId"
++
++  internal fun encode(typingAt: Map<Long, Long>): String = typingAt.entries.joinToString(",") { "${it.key}:${it.value}" }
++
++  internal fun decode(value: String?): Map<Long, Long> {
++    return value.orEmpty().split(',').mapNotNull { entry ->
++      val memberId = entry.substringBefore(':').toLongOrNull()
++      val time = entry.substringAfter(':', "").toLongOrNull()
++      if (memberId != null && time != null) memberId to time else null
++    }.toMap()
++  }
++}
+diff --git a/app/src/main/java/org/thoughtcrime/securesms/messages/MessageContentProcessor.kt b/app/src/main/java/org/thoughtcrime/securesms/messages/MessageContentProcessor.kt
+index 35823a9..f5492d0 100644
+--- a/app/src/main/java/org/thoughtcrime/securesms/messages/MessageContentProcessor.kt
++++ b/app/src/main/java/org/thoughtcrime/securesms/messages/MessageContentProcessor.kt
+@@ -14,6 +14,7 @@ import org.signal.libsignal.protocol.ecc.ECPublicKey
+ import org.signal.libsignal.protocol.message.DecryptionErrorMessage
+ import org.signal.libsignal.zkgroup.groups.GroupSecretParams
+ import org.signal.remoteconfig.RemoteConfig
++import org.thoughtcrime.securesms.conversation.v2.seenby.SeenByTyping
+ import org.thoughtcrime.securesms.database.MessageType
+ import org.thoughtcrime.securesms.database.SignalDatabase
+ import org.thoughtcrime.securesms.database.model.GroupRecord
+@@ -622,6 +623,9 @@ open class MessageContentProcessor(private val context: Context) {
+ 
+     if (typingMessage.hasStarted) {
+       Log.d(TAG, "Typing started on thread $threadId")
++      if (typingMessage.groupId != null) {
++        SeenByTyping.remember(threadId, senderRecipient.id)
++      }
+       AppDependencies.typingStatusRepository.onTypingStarted(context, threadId, senderRecipient, metadata.sourceDeviceId)
+     } else {
+       Log.d(TAG, "Typing stopped on thread $threadId")
+diff --git a/app/src/main/res/drawable/ic_launcher_background.xml b/app/src/main/res/drawable/ic_launcher_background.xml
+index 702a030..c1318fe 100644
+--- a/app/src/main/res/drawable/ic_launcher_background.xml
++++ b/app/src/main/res/drawable/ic_launcher_background.xml
+@@ -1,21 +1,9 @@
+ <vector xmlns:android="http://schemas.android.com/apk/res/android"
+-    xmlns:aapt="http://schemas.android.com/aapt"
+     android:width="108dp"
+     android:height="108dp"
+     android:viewportWidth="512"
+     android:viewportHeight="512">
+   <path
+-      android:pathData="M0,0h512v512h-512z">
+-    <aapt:attr name="android:fillColor">
+-      <gradient
+-          android:startX="430.85"
+-          android:startY="558.85"
+-          android:endX="81.15"
+-          android:endY="-46.85"
+-          android:type="linear">
+-        <item android:offset="0.13" android:color="#FF553BFF"/>
+-        <item android:offset="0.86" android:color="#FF9064FF"/>
+-      </gradient>
+-    </aapt:attr>
+-  </path>
++      android:pathData="M0,0h512v512h-512z"
++      android:fillColor="#FFFFFFFF"/>
+ </vector>
+diff --git a/app/src/main/res/drawable/ic_launcher_foreground.xml b/app/src/main/res/drawable/ic_launcher_foreground.xml
+index e378e3c..08f5083 100644
+--- a/app/src/main/res/drawable/ic_launcher_foreground.xml
++++ b/app/src/main/res/drawable/ic_launcher_foreground.xml
+@@ -1,50 +1,23 @@
+ <vector xmlns:android="http://schemas.android.com/apk/res/android"
+-    xmlns:aapt="http://schemas.android.com/aapt"
+     android:width="108dp"
+     android:height="108dp"
+     android:viewportWidth="512"
+     android:viewportHeight="512">
+-  <group android:scaleX="0.63"
+-      android:scaleY="0.63"
+-      android:translateX="94.72"
+-      android:translateY="94.72">
+-    <path
+-        android:pathData="m262.11,78.05c-95.22,-2.25 -173.31,73.26 -174.11,168.5 -0.34,40.48 13.49,77.71 36.8,107.07l-21.01,36.75c-7.04,12.31 1.85,27.63 16.03,27.63h136.78c94.56,0 172.44,-77.38 171.38,-171.93 -1,-91.63 -74.52,-165.85 -165.88,-168.02z">
+-      <aapt:attr name="android:fillColor">
+-        <gradient
+-            android:startX="258"
+-            android:startY="418"
+-            android:endX="258"
+-            android:endY="78"
+-            android:type="linear">
+-          <item android:offset="0" android:color="#FFE1D6FF"/>
+-          <item android:offset="1" android:color="#FFFFFFFF"/>
+-        </gradient>
+-      </aapt:attr>
+-    </path>
+-    <path
+-        android:pathData="m184.68,207.76c12.86,0 23.29,-10.43 23.29,-23.28s-10.43,-23.28 -23.29,-23.28c-12.86,0 -23.29,10.43 -23.29,23.28s10.43,23.28 23.29,23.28z"
+-        android:fillColor="#CABAFF"/>
+-    <path
+-        android:pathData="m331.47,207.76c12.86,0 23.29,-10.43 23.29,-23.28s-10.43,-23.28 -23.29,-23.28c-12.86,0 -23.29,10.43 -23.29,23.28s10.43,23.28 23.29,23.28z"
+-        android:fillColor="#CABAFF"/>
+-    <path
+-        android:pathData="m184.68,271.29c12.86,0 23.29,-10.43 23.29,-23.28s-10.43,-23.29 -23.29,-23.29c-12.86,0 -23.29,10.43 -23.29,23.29s10.43,23.28 23.29,23.28z"
+-        android:fillColor="#A98DFF"/>
+-    <path
+-        android:pathData="m331.47,271.29c12.86,0 23.29,-10.43 23.29,-23.28s-10.43,-23.29 -23.29,-23.29c-12.86,0 -23.29,10.43 -23.29,23.29s10.43,23.28 23.29,23.28z"
+-        android:fillColor="#A98DFF"/>
+-    <path
+-        android:pathData="m184.68,334.81c12.86,0 23.29,-10.43 23.29,-23.28s-10.43,-23.28 -23.29,-23.28c-12.86,0 -23.29,10.43 -23.29,23.28s10.43,23.28 23.29,23.28z"
+-        android:fillColor="#7753FF"/>
+-    <path
+-        android:pathData="m331.47,334.81c12.86,0 23.29,-10.43 23.29,-23.28s-10.43,-23.28 -23.29,-23.28c-12.86,0 -23.29,10.43 -23.29,23.28s10.43,23.28 23.29,23.28z"
+-        android:fillColor="#7753FF"/>
+-    <path
+-        android:pathData="m258.01,271.29c12.86,0 23.29,-10.43 23.29,-23.28s-10.43,-23.29 -23.29,-23.29c-12.86,0 -23.29,10.43 -23.29,23.29s10.43,23.28 23.29,23.28z"
+-        android:fillColor="#A98DFF"/>
+-    <path
+-        android:pathData="m258.01,334.81c12.86,0 23.29,-10.43 23.29,-23.28s-10.43,-23.28 -23.29,-23.28c-12.86,0 -23.29,10.43 -23.29,23.28s10.43,23.28 23.29,23.28z"
+-        android:fillColor="#7753FF"/>
++  <group android:scaleX="0.59"
++      android:scaleY="0.59"
++      android:translateX="104.96"
++      android:translateY="104.96">
++    <group>
++      <clip-path
++          android:pathData="M74,64h368.08v368h-368.08z"/>
++      <path
++          android:pathData="M206.58,432H257.72V414.93H206.58V432ZM138.43,432H189.57V414.93H138.43V432ZM273.46,414.33L275.98,431.21L284.39,429.95C296.18,428.19 307.77,425.29 318.99,421.29L327.02,418.44L321.33,402.37L313.29,405.21C303.11,408.84 292.59,411.47 281.9,413.07L273.46,414.33ZM109.52,425.11L116.84,429.51L125.63,414.86L118.31,410.48C114.48,408.13 111.18,405.01 108.62,401.31C106.07,397.62 104.31,393.44 103.45,389.02L101.87,380.63L85.1,383.8L86.69,392.18C87.98,398.96 90.68,405.4 94.61,411.07C98.54,416.74 103.62,421.52 109.52,425.11ZM335.24,395.8L343.97,410.46L351.32,406.08C361.55,399.98 371.17,392.92 380.06,384.98L386.42,379.3L375.04,366.56L368.68,372.25C360.6,379.45 351.86,385.88 342.57,391.42L335.24,395.8ZM385.55,355.28L399.1,365.66L404.29,358.91C411.52,349.43 417.82,339.27 423.08,328.56L426.88,320.91L411.58,313.33L407.79,320.98C403,330.68 397.29,339.89 390.72,348.48L385.55,355.28ZM81.59,300.33L84.03,308.51L100.4,303.65L97.97,295.47C94.9,285.1 92.83,274.46 91.8,263.69L90.99,255.16L74,256.77L74.81,265.31C75.94,277.17 78.21,288.9 81.59,300.33ZM417.05,299.03L433.54,303.43L435.78,295.18C438.85,283.66 440.79,271.87 441.56,259.97L442.11,251.43L425.05,250.33L424.49,258.87C423.8,269.65 422.04,280.34 419.25,290.78L417.05,299.03ZM74.05,238.14L91.07,239.81L91.87,231.36C92.92,220.6 95.02,209.96 98.12,199.6L100.55,191.38L84.22,186.43L81.78,194.61C78.36,206.03 76.05,217.74 74.88,229.6L74.05,238.14ZM423.5,226.49L424.58,234.96L441.52,232.79L440.43,224.32C438.91,212.5 436.24,200.85 432.46,189.54L429.76,181.45L413.57,186.87L416.27,194.95C419.7,205.21 422.12,215.77 423.5,226.49ZM91.33,169.17L106.4,177.18L110.4,169.64C115.49,160.1 121.5,151.08 128.35,142.71L133.74,136.07L120.46,125.27L115.07,131.9C107.54,141.13 100.93,151.07 95.34,161.59L91.33,169.17ZM403.05,165.46L407.27,172.84L422.09,164.35L417.86,156.93C411.94,146.6 405.03,136.86 397.24,127.86L391.67,121.4L378.76,132.6L384.35,139.05C391.42,147.23 397.68,156.08 403.05,165.46ZM133.59,112.01L144.52,125.11L151.07,119.65C159.38,112.73 168.33,106.63 177.82,101.44L185.31,97.35L177.12,82.37L169.63,86.46C159.17,92.18 149.29,98.91 140.14,106.55L133.59,112.01ZM360.89,116.66L367.6,121.93L378.17,108.49L371.46,103.22C362.09,95.85 352.02,89.41 341.41,83.99L333.82,80.12L326.05,95.35L333.63,99.22C343.27,104.13 352.4,109.97 360.89,116.66ZM194.33,75.06L199.45,91.34L207.62,88.83C217.94,85.59 228.54,83.37 239.29,82.19L247.78,81.24L245.88,64.28L237.39,65.22C225.55,66.53 213.85,68.98 202.48,72.53L194.33,75.06ZM303.48,87.42L311.73,89.75L316.36,73.32L308.15,71C296.69,67.77 284.94,65.66 273.07,64.69L264.53,64L263.09,81.04L271.63,81.73C282.4,82.6 293.07,84.5 303.48,87.42ZM91.07,361.34L105.88,369.8L118.41,347.99C119.19,346.63 119.57,345.08 119.53,343.51C119.49,341.94 119.01,340.42 118.15,339.1C115.3,334.72 112.62,330.13 110.18,325.48L106.23,317.9L91.06,325.8L95.01,333.39C96.88,336.96 98.89,340.51 101,343.96L91.07,361.34Z"
++          android:fillColor="#FF000000"
++          android:fillAlpha="0.6"
++          android:fillType="evenOdd"/>
++      <path
++          android:pathData="M261.38,96.04C176.4,94.04 106.72,161.43 106,246.43C105.7,282.56 118.04,315.78 138.85,341.98L120.09,374.77C113.82,385.76 121.75,399.43 134.41,399.43H256.47C340.86,399.43 410.35,330.38 409.42,246C408.52,164.22 342.91,97.98 261.38,96.04ZM192.27,325.19C180.8,325.19 171.49,315.88 171.49,304.4C171.49,292.93 180.8,283.62 192.27,283.62C203.75,283.62 213.06,292.93 213.06,304.4C213.06,315.88 203.75,325.19 192.27,325.19ZM192.27,268.5C180.8,268.5 171.49,259.19 171.49,247.71C171.49,236.24 180.8,226.93 192.27,226.93C203.75,226.93 213.06,236.24 213.06,247.71C213.06,259.19 203.75,268.5 192.27,268.5ZM192.27,211.82C180.8,211.82 171.49,202.51 171.49,191.03C171.49,179.56 180.8,170.24 192.27,170.24C203.75,170.24 213.06,179.56 213.06,191.03C213.06,202.51 203.75,211.82 192.27,211.82ZM257.72,325.19C246.24,325.19 236.94,315.88 236.94,304.4C236.94,292.93 246.24,283.62 257.72,283.62C269.2,283.62 278.51,292.93 278.51,304.4C278.51,315.88 269.2,325.19 257.72,325.19ZM257.72,268.5C246.24,268.5 236.94,259.19 236.94,247.71C236.94,236.24 246.24,226.93 257.72,226.93C269.2,226.93 278.51,236.24 278.51,247.71C278.51,259.19 269.2,268.5 257.72,268.5ZM323.29,325.19C311.8,325.19 302.5,315.88 302.5,304.4C302.5,292.93 311.8,283.62 323.29,283.62C334.77,283.62 344.07,292.93 344.07,304.4C344.07,315.88 334.77,325.19 323.29,325.19ZM323.29,268.5C311.8,268.5 302.5,259.19 302.5,247.71C302.5,236.24 311.8,226.93 323.29,226.93C334.77,226.93 344.07,236.24 344.07,247.71C344.07,259.19 334.77,268.5 323.29,268.5ZM323.29,211.82C311.8,211.82 302.5,202.51 302.5,191.03C302.5,179.56 311.8,170.24 323.29,170.24C334.77,170.24 344.07,179.56 344.07,191.03C344.07,202.51 334.77,211.82 323.29,211.82Z"
++          android:fillColor="#FF000000"/>
++    </group>
+   </group>
+ </vector>
+diff --git a/app/src/main/res/drawable/ic_launcher_monochrome.xml b/app/src/main/res/drawable/ic_launcher_monochrome.xml
+index 8b285ba..a12bd9d 100644
+--- a/app/src/main/res/drawable/ic_launcher_monochrome.xml
++++ b/app/src/main/res/drawable/ic_launcher_monochrome.xml
+@@ -3,12 +3,20 @@
+     android:height="108dp"
+     android:viewportWidth="512"
+     android:viewportHeight="512">
+-  <group android:scaleX="0.63"
+-      android:scaleY="0.63"
+-      android:translateX="94.72"
+-      android:translateY="94.72">
+-    <path
+-        android:pathData="m262.11,78.05c-95.22,-2.24 -173.3,73.27 -174.1,168.51 -0.34,40.48 13.48,77.71 36.8,107.06l-21.01,36.75c-7.03,12.31 1.86,27.63 16.04,27.63h136.78c94.56,0 172.43,-77.37 171.38,-171.92 -1.01,-91.64 -74.53,-165.86 -165.88,-168.03zM184.68,334.82c-12.86,0 -23.3,-10.43 -23.3,-23.3s10.43,-23.28 23.3,-23.28 23.29,10.42 23.29,23.28 -10.42,23.3 -23.29,23.3zM184.68,271.29c-12.86,0 -23.3,-10.43 -23.3,-23.3s10.43,-23.28 23.3,-23.28 23.29,10.42 23.29,23.28 -10.42,23.3 -23.29,23.3zM184.68,207.77c-12.86,0 -23.3,-10.42 -23.3,-23.28 0,-12.86 10.43,-23.3 23.3,-23.3s23.29,10.43 23.29,23.3c0,12.86 -10.42,23.28 -23.29,23.28zM258.01,334.81c-12.86,0 -23.28,-10.43 -23.28,-23.3s10.42,-23.28 23.28,-23.28 23.3,10.42 23.3,23.28 -10.43,23.3 -23.3,23.3zM258.01,271.29c-12.86,0 -23.28,-10.43 -23.28,-23.3s10.42,-23.28 23.28,-23.28 23.3,10.42 23.3,23.28 -10.43,23.3 -23.3,23.3zM331.48,334.81c-12.87,0 -23.3,-10.43 -23.3,-23.3s10.42,-23.28 23.3,-23.28c12.87,0 23.28,10.42 23.28,23.28s-10.42,23.3 -23.28,23.3zM331.48,271.29c-12.87,0 -23.3,-10.43 -23.3,-23.3s10.42,-23.28 23.3,-23.28c12.87,0 23.28,10.42 23.28,23.28s-10.42,23.3 -23.28,23.3zM331.48,207.77c-12.87,0 -23.3,-10.42 -23.3,-23.28 0,-12.86 10.42,-23.3 23.3,-23.3 12.87,0 23.28,10.43 23.28,23.3 0,12.86 -10.42,23.28 -23.28,23.28z"
+-        android:fillColor="#000"/>
++  <group android:scaleX="0.59"
++      android:scaleY="0.59"
++      android:translateX="104.96"
++      android:translateY="104.96">
++    <group>
++      <clip-path
++          android:pathData="M74,64h368.08v368h-368.08z"/>
++      <path
++          android:pathData="M206.58,432H257.72V414.93H206.58V432ZM138.43,432H189.57V414.93H138.43V432ZM273.46,414.33L275.98,431.21L284.39,429.95C296.18,428.19 307.77,425.29 318.99,421.29L327.02,418.44L321.33,402.37L313.29,405.21C303.11,408.84 292.59,411.47 281.9,413.07L273.46,414.33ZM109.52,425.11L116.84,429.51L125.63,414.86L118.31,410.48C114.48,408.13 111.18,405.01 108.62,401.31C106.07,397.62 104.31,393.44 103.45,389.02L101.87,380.63L85.1,383.8L86.69,392.18C87.98,398.96 90.68,405.4 94.61,411.07C98.54,416.74 103.62,421.52 109.52,425.11ZM335.24,395.8L343.97,410.46L351.32,406.08C361.55,399.98 371.17,392.92 380.06,384.98L386.42,379.3L375.04,366.56L368.68,372.25C360.6,379.45 351.86,385.88 342.57,391.42L335.24,395.8ZM385.55,355.28L399.1,365.66L404.29,358.91C411.52,349.43 417.82,339.27 423.08,328.56L426.88,320.91L411.58,313.33L407.79,320.98C403,330.68 397.29,339.89 390.72,348.48L385.55,355.28ZM81.59,300.33L84.03,308.51L100.4,303.65L97.97,295.47C94.9,285.1 92.83,274.46 91.8,263.69L90.99,255.16L74,256.77L74.81,265.31C75.94,277.17 78.21,288.9 81.59,300.33ZM417.05,299.03L433.54,303.43L435.78,295.18C438.85,283.66 440.79,271.87 441.56,259.97L442.11,251.43L425.05,250.33L424.49,258.87C423.8,269.65 422.04,280.34 419.25,290.78L417.05,299.03ZM74.05,238.14L91.07,239.81L91.87,231.36C92.92,220.6 95.02,209.96 98.12,199.6L100.55,191.38L84.22,186.43L81.78,194.61C78.36,206.03 76.05,217.74 74.88,229.6L74.05,238.14ZM423.5,226.49L424.58,234.96L441.52,232.79L440.43,224.32C438.91,212.5 436.24,200.85 432.46,189.54L429.76,181.45L413.57,186.87L416.27,194.95C419.7,205.21 422.12,215.77 423.5,226.49ZM91.33,169.17L106.4,177.18L110.4,169.64C115.49,160.1 121.5,151.08 128.35,142.71L133.74,136.07L120.46,125.27L115.07,131.9C107.54,141.13 100.93,151.07 95.34,161.59L91.33,169.17ZM403.05,165.46L407.27,172.84L422.09,164.35L417.86,156.93C411.94,146.6 405.03,136.86 397.24,127.86L391.67,121.4L378.76,132.6L384.35,139.05C391.42,147.23 397.68,156.08 403.05,165.46ZM133.59,112.01L144.52,125.11L151.07,119.65C159.38,112.73 168.33,106.63 177.82,101.44L185.31,97.35L177.12,82.37L169.63,86.46C159.17,92.18 149.29,98.91 140.14,106.55L133.59,112.01ZM360.89,116.66L367.6,121.93L378.17,108.49L371.46,103.22C362.09,95.85 352.02,89.41 341.41,83.99L333.82,80.12L326.05,95.35L333.63,99.22C343.27,104.13 352.4,109.97 360.89,116.66ZM194.33,75.06L199.45,91.34L207.62,88.83C217.94,85.59 228.54,83.37 239.29,82.19L247.78,81.24L245.88,64.28L237.39,65.22C225.55,66.53 213.85,68.98 202.48,72.53L194.33,75.06ZM303.48,87.42L311.73,89.75L316.36,73.32L308.15,71C296.69,67.77 284.94,65.66 273.07,64.69L264.53,64L263.09,81.04L271.63,81.73C282.4,82.6 293.07,84.5 303.48,87.42ZM91.07,361.34L105.88,369.8L118.41,347.99C119.19,346.63 119.57,345.08 119.53,343.51C119.49,341.94 119.01,340.42 118.15,339.1C115.3,334.72 112.62,330.13 110.18,325.48L106.23,317.9L91.06,325.8L95.01,333.39C96.88,336.96 98.89,340.51 101,343.96L91.07,361.34Z"
++          android:fillColor="#000000"
++          android:fillType="evenOdd"/>
++      <path
++          android:pathData="M261.38,96.04C176.4,94.04 106.72,161.43 106,246.43C105.7,282.56 118.04,315.78 138.85,341.98L120.09,374.77C113.82,385.76 121.75,399.43 134.41,399.43H256.47C340.86,399.43 410.35,330.38 409.42,246C408.52,164.22 342.91,97.98 261.38,96.04ZM192.27,325.19C180.8,325.19 171.49,315.88 171.49,304.4C171.49,292.93 180.8,283.62 192.27,283.62C203.75,283.62 213.06,292.93 213.06,304.4C213.06,315.88 203.75,325.19 192.27,325.19ZM192.27,268.5C180.8,268.5 171.49,259.19 171.49,247.71C171.49,236.24 180.8,226.93 192.27,226.93C203.75,226.93 213.06,236.24 213.06,247.71C213.06,259.19 203.75,268.5 192.27,268.5ZM192.27,211.82C180.8,211.82 171.49,202.51 171.49,191.03C171.49,179.56 180.8,170.24 192.27,170.24C203.75,170.24 213.06,179.56 213.06,191.03C213.06,202.51 203.75,211.82 192.27,211.82ZM257.72,325.19C246.24,325.19 236.94,315.88 236.94,304.4C236.94,292.93 246.24,283.62 257.72,283.62C269.2,283.62 278.51,292.93 278.51,304.4C278.51,315.88 269.2,325.19 257.72,325.19ZM257.72,268.5C246.24,268.5 236.94,259.19 236.94,247.71C236.94,236.24 246.24,226.93 257.72,226.93C269.2,226.93 278.51,236.24 278.51,247.71C278.51,259.19 269.2,268.5 257.72,268.5ZM323.29,325.19C311.8,325.19 302.5,315.88 302.5,304.4C302.5,292.93 311.8,283.62 323.29,283.62C334.77,283.62 344.07,292.93 344.07,304.4C344.07,315.88 334.77,325.19 323.29,325.19ZM323.29,268.5C311.8,268.5 302.5,259.19 302.5,247.71C302.5,236.24 311.8,226.93 323.29,226.93C334.77,226.93 344.07,236.24 344.07,247.71C344.07,259.19 334.77,268.5 323.29,268.5ZM323.29,211.82C311.8,211.82 302.5,202.51 302.5,191.03C302.5,179.56 311.8,170.24 323.29,170.24C334.77,170.24 344.07,179.56 344.07,191.03C344.07,202.51 334.77,211.82 323.29,211.82Z"
++          android:fillColor="#000000"/>
++    </group>
+   </group>
+ </vector>
+diff --git a/app/src/main/res/values/themes.xml b/app/src/main/res/values/themes.xml
+index a27b194..458b66f 100644
+--- a/app/src/main/res/values/themes.xml
++++ b/app/src/main/res/values/themes.xml
+@@ -17,12 +17,12 @@
+ 
+     <style name="Theme.Molly.Starting.Light" parent="Theme.SplashScreen">
+         <item name="windowSplashScreenBackground">@color/core_ultramarine_icon</item>
+-        <item name="windowSplashScreenAnimatedIcon">@drawable/ic_launcher_foreground</item>
++        <item name="windowSplashScreenAnimatedIcon">@drawable/ic_launcher_alt_signal_foreground</item>
+     </style>
+ 
+     <style name="Theme.Molly.Starting.Dark" parent="Theme.SplashScreen">
+         <item name="windowSplashScreenBackground">@color/core_ultramarine_icon_dark</item>
+-        <item name="windowSplashScreenAnimatedIcon">@drawable/ic_launcher_foreground</item>
++        <item name="windowSplashScreenAnimatedIcon">@drawable/ic_launcher_alt_signal_foreground</item>
+     </style>
+ 
+     <!-- The media viewer paints its own backdrop, and fades it to reveal the chat beneath during drag-to-dismiss. -->
+diff --git a/app/src/test/java/org/thoughtcrime/securesms/conversation/v2/seenby/SeenByTest.kt b/app/src/test/java/org/thoughtcrime/securesms/conversation/v2/seenby/SeenByTest.kt
+new file mode 100644
+index 0000000..7fcc145
+--- /dev/null
++++ b/app/src/test/java/org/thoughtcrime/securesms/conversation/v2/seenby/SeenByTest.kt
+@@ -0,0 +1,72 @@
++/*
++ * Copyright 2026 Signal Messenger, LLC
++ * SPDX-License-Identifier: AGPL-3.0-only
++ */
++
++package org.thoughtcrime.securesms.conversation.v2.seenby
++
++import kotlinx.serialization.json.Json
++import kotlinx.serialization.json.JsonObject
++import kotlinx.serialization.json.jsonArray
++import kotlinx.serialization.json.jsonObject
++import kotlinx.serialization.json.jsonPrimitive
++import kotlinx.serialization.json.long
++import org.junit.Assert.assertEquals
++import org.junit.Assert.assertTrue
++import org.junit.Test
++import java.io.File
++
++class SeenByTest {
++
++  /** Shared with the desktop version: both must pass the same cases */
++  @Test
++  fun `passes the shared cases`() {
++    val path = requireNotNull(System.getenv("SIGNALZ_RULES")) { "SIGNALZ_RULES must be the path of regles/vu-par.json" }
++    val cases = Json.parseToJsonElement(File(path).readText()).jsonObject.getValue("cas").jsonArray.map { it.jsonObject }
++    assertTrue(cases.isNotEmpty())
++
++    for (case in cases) {
++      val messages = case.getValue("messages").jsonArray
++        .map { it.jsonObject }
++        .filter { it.text("type") != "notification" }
++        .map { message ->
++          SeenBy.Message(
++            id = message.getValue("id").jsonPrimitive.long,
++            isOutgoing = message.text("type") == "outgoing",
++            authorId = message.text("auteur"),
++            receivedAt = message["recu"]?.jsonPrimitive?.long,
++            statuses = message["statuts"]?.jsonObject.toStatuses(),
++            previousStatuses = message["versions"]?.jsonArray.orEmpty().map { it.jsonObject.toStatuses() },
++            reactionAuthorIds = message["reactions"]?.jsonArray.orEmpty().map { it.jsonPrimitive.content }
++          )
++        }
++      val typingAt = case["saisie"]?.jsonObject.orEmpty().mapValues { it.value.jsonPrimitive.long }
++      val expected = case.getValue("attendu").jsonObject.entries.associate { (id, members) ->
++        id.toLong() to members.jsonArray.map { it.jsonPrimitive.content }
++      }
++
++      assertEquals(case.text("nom"), expected, SeenBy.compute(setOf("alice", "bob", "carol"), messages.asReversed().asSequence(), typingAt))
++    }
++  }
++
++  @Test
++  fun `stops reading messages once everyone is placed`() {
++    val messages = sequence {
++      yield(SeenBy.Message(id = 2, isOutgoing = false, authorId = "alice"))
++      error("Should not be read")
++    }
++    assertEquals(mapOf(2L to listOf("alice")), SeenBy.compute(setOf("alice"), messages))
++  }
++
++  @Test
++  fun `stores typing times`() {
++    val typingAt = mapOf(12L to 1700000000000L, 13L to 5L)
++    assertEquals(typingAt, SeenByTyping.decode(SeenByTyping.encode(typingAt)))
++    assertEquals(emptyMap<Long, Long>(), SeenByTyping.decode(null))
++    assertEquals(emptyMap<Long, Long>(), SeenByTyping.decode("abc,1:,:2"))
++  }
++
++  private fun JsonObject.text(key: String): String? = this[key]?.jsonPrimitive?.content
++
++  private fun JsonObject?.toStatuses(): Map<String, SeenBy.Status> = orEmpty().mapValues { SeenBy.Status.valueOf(it.value.jsonPrimitive.content) }
++}

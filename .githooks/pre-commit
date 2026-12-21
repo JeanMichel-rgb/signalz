@@ -1,0 +1,3 @@
+#!/bin/sh
+# Refuse un commit où la version Android n'a pas suivi le PC
+exec "$(git rev-parse --show-toplevel)/scripts/verifier-accord.sh"

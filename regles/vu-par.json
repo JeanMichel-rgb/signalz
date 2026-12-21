@@ -1,0 +1,70 @@
+{
+  "aPropos": "Règles communes aux versions PC et Android : qui a vu quoi. Membres du groupe : alice, bob, carol. Messages du plus ancien au plus récent. Statuts : Pending, Failed, Sent, Delivered, Read, Viewed, Skipped. Un nouveau cas doit passer dans les deux versions.",
+  "cas": [
+    {
+      "nom": "place chaque membre une fois, au message le plus récent qu'il a lu",
+      "messages": [
+        { "id": 1, "type": "outgoing", "statuts": { "alice": "Read", "bob": "Read", "carol": "Delivered" } },
+        { "id": 2, "type": "outgoing", "statuts": { "alice": "Viewed", "bob": "Delivered", "carol": "Delivered" } }
+      ],
+      "attendu": { "2": ["alice"], "1": ["bob"] }
+    },
+    {
+      "nom": "compte un envoi et une réaction comme une lecture",
+      "messages": [
+        { "id": 1, "type": "outgoing", "statuts": { "alice": "Read", "bob": "Read" } },
+        { "id": 2, "type": "incoming", "auteur": "alice", "reactions": ["bob"] }
+      ],
+      "attendu": { "2": ["alice", "bob"] }
+    },
+    {
+      "nom": "ignore les envois sautés, les anciens membres et les notifications",
+      "messages": [
+        { "id": 1, "type": "outgoing", "statuts": { "bob": "Skipped", "dave": "Read" } },
+        { "id": 2, "type": "notification", "auteur": "alice" }
+      ],
+      "attendu": {}
+    },
+    {
+      "nom": "place qui écrit au dernier message qu'il avait reçu",
+      "messages": [
+        { "id": 1, "type": "incoming", "recu": 10 },
+        { "id": 2, "type": "outgoing", "recu": 20, "statuts": { "alice": "Delivered", "bob": "Sent", "carol": "Read" } },
+        { "id": 3, "type": "incoming", "recu": 30 }
+      ],
+      "saisie": { "alice": 25, "bob": 25, "carol": 15 },
+      "attendu": { "2": ["carol", "alice"], "1": ["bob"] }
+    },
+    {
+      "nom": "compte un message reçu à l'instant même de la saisie",
+      "messages": [
+        { "id": 1, "type": "incoming", "recu": 10 },
+        { "id": 2, "type": "outgoing", "recu": 20, "statuts": { "carol": "Read" } },
+        { "id": 3, "type": "incoming", "recu": 30 }
+      ],
+      "saisie": { "bob": 30 },
+      "attendu": { "3": ["bob"], "2": ["carol"] }
+    },
+    {
+      "nom": "ignore une saisie antérieure à tous les messages",
+      "messages": [{ "id": 1, "type": "incoming", "recu": 10 }],
+      "saisie": { "alice": 5 },
+      "attendu": {}
+    },
+    {
+      "nom": "ne place pas qui écrit sur un envoi sauté ou raté",
+      "messages": [
+        { "id": 1, "type": "outgoing", "recu": 10, "statuts": { "alice": "Skipped", "bob": "Failed", "carol": "Pending" } }
+      ],
+      "saisie": { "alice": 20, "bob": 20, "carol": 20 },
+      "attendu": {}
+    },
+    {
+      "nom": "se souvient de qui a lu un message avant sa modification",
+      "messages": [
+        { "id": 1, "type": "outgoing", "statuts": { "bob": "Sent" }, "versions": [{ "bob": "Sent" }, { "bob": "Read" }] }
+      ],
+      "attendu": { "1": ["bob"] }
+    }
+  ]
+}

@@ -1,10 +1,10 @@
-# CHANGELOG — état du projet signal-vu-par
+# CHANGELOG — état du projet signalz
 
 Ce fichier résume **où en est le projet** : ce qui existe, ce qui a été fait version par version, les choix techniques et leurs raisons, les pièges rencontrés (essayé, raté, corrigé) et ce qui reste incertain. Il sert à reprendre le projet sans relire tout l'historique git.
 
 **À tenir à jour** : à chaque release (étape de `PROTOCOLES.md`), et dès qu'un choix, un piège ou une incertitude apparaît, dans le même commit que le changement.
 
-Dernière mise à jour : 16/12/2026, version **0.4.0** (Signal Desktop 8.38.0).
+Dernière mise à jour : 18/12/2026, version **0.4.0** (Signal Desktop 8.38.0).
 
 ---
 
@@ -21,7 +21,7 @@ Dernière mise à jour : 16/12/2026, version **0.4.0** (Signal Desktop 8.38.0).
 3. un message auquel il a réagi ;
 4. le message le plus récent quand il a commencé à écrire, même sans rien envoyer (très probable, pas certain). Il faut les indicateurs de saisie activés des deux côtés et l'appli ouverte à ce moment-là.
 
-Au survol : « Lu par … ». Au-delà de 12 photos sur un message : « +N ».
+Au survol d'une photo : le nom de la personne. Au-delà de 12 photos sur un message : « +N », et les autres noms au survol.
 
 ## 2. Historique
 
@@ -31,6 +31,7 @@ Au survol : « Lu par … ». Au-delà de 12 photos sur un message : « +N ».
 | 0.2.0 | 16/12/2026 | Mises à jour automatiques, testées avant bascule. Patch réduit (12 lignes dans le code existant de Signal). |
 | 0.3.0 | 16/12/2026 | Icône en bulle noire sur fond blanc (dessin et taille du Signal officiel), entrée « Signal vu par » dans le menu des applications. |
 | 0.4.0 | 16/12/2026 | Indicateurs de saisie : quelqu'un qui écrit est placé au dernier message reçu. `RECONSTRUIRE=1` pour refaire la version actuelle. Appli renommée « Signalz ». |
+| À sortir | 18/12/2026 | Nom de la personne au survol de sa photo. Version Android (Molly 8.37.3-2), accordée au PC par des règles communes. Dépôt renommé `signalz`. Test de saisie rendu stable. |
 
 ## 3. Choix techniques
 
@@ -42,7 +43,10 @@ Au survol : « Lu par … ». Au-delà de 12 photos sur un message : « +N ».
 - **Mises à jour faites par nos scripts** (minuterie quotidienne) et non par Signal, dont le système est coupé — **pourquoi** : la version officielle n'a pas le patch.
 - **Icônes recolorées à la compilation** (`scripts/icones.py`), hors du patch — **pourquoi** : pas de conflit si Signal change son logo, et une icône ratée ne bloque pas une mise à jour. `--dev` garde donc l'icône bleue.
 - **Heure de saisie gardée dans la base chiffrée de Signal** (`seenByTypingAt`) — **pourquoi** : Signal l'oublie après quelques secondes, et `localStorage` serait en clair. Un de mes messages ne compte que s'il a été distribué à la personne.
-- **« Signalz » n'est que le nom affiché** (menu, dock, notifications de mise à jour) ; dépôt, profil et `signal-vu-par.desktop` inchangés, tout comme le nom interne « Signal » — **pourquoi** : le profil associé et sa clé de chiffrement peuvent en dépendre.
+- **« Signalz » est le nom du dépôt et le nom affiché** (menu, dock, notifications de mise à jour) ; profil, unités systemd `signal-vu-par-maj` et `signal-vu-par.desktop` gardent l'ancien nom, tout comme le nom interne « Signal » — **pourquoi** : le profil associé et sa clé de chiffrement peuvent en dépendre.
+- **Android : base Molly, et non Signal** — **pourquoi** : elle s'installe à côté du Signal officiel et s'associe comme un appareil de plus ; le compte principal n'est pas touché.
+- **Android : photos dessinées comme une décoration de liste**, comme les en-têtes de date — **pourquoi** : aucune des nombreuses mises en page de messages à modifier ; 8 lignes ajoutées dans le code existant. Au toucher, le nom s'affiche (pas de survol sur un téléphone).
+- **PC et Android liés par des règles testées des deux côtés et un blocage du commit**, pas par du code partagé — **pourquoi** : TypeScript et Kotlin ; embarquer un moteur JavaScript dans l'appli n'aurait partagé que le calcul, pas l'affichage.
 
 ## 4. Pièges rencontrés
 
@@ -63,6 +67,11 @@ Au survol : « Lu par … ». Au-delà de 12 photos sur un message : « +N ».
 - Avec son propre `.desktop`, l'appli prend au Signal officiel les liens `sgnl://` au lancement : `construire.sh` retire ces appels (un faux `xdg-settings` ne suffit pas, Electron passe par GIO).
 - `images/signal-logo-desktop-linux.png` n'a ni le dessin ni la taille de l'icône officielle : partir de `build/icons/png/512x512.png`. GNOME garde les images en mémoire : changer le nom du fichier quand l'icône change.
 - Impossible de savoir qui a vu une réaction : Signal ne le signale qu'aux propres appareils du lecteur.
+- **Infobulles de photos voisines** : Radix garde l'ancienne ouverte tant que la souris peut aller vers elle, donc le mauvais nom restait affiché. D'où `disableHoverableContent` dans `SeenByAvatars`.
+- **Android, mémoire** : Molly demande 12 Go à Gradle, de quoi bloquer le PC. Limité dans `commun.sh` ; ne pas faire tourner l'émulateur pendant une compilation.
+- **Android, tests sur émulateur de Molly** : cassés à l'origine. `test-affichage.gradle` écarte ceux qui ne compilent pas, et le patch répare leur lanceur. Captures noires : protection d'écran active par défaut.
+- **Android, pastilles sans initiales** : le dessin des initiales ignore la position demandée ; déplacer le canevas.
+- **Test de saisie qui échouait parfois** : Signal rejette un message de saisie dont l'heure diffère de celle de l'enveloppe, même d'1 ms. Utiliser une seule valeur de `Date.now()`.
 
 ## 5. Incertitudes / à faire
 
@@ -70,4 +79,6 @@ Au survol : « Lu par … ». Au-delà de 12 photos sur un message : « +N ».
 - Mise à jour essayée de 8.37.0 vers 8.38.0, pas encore vers une version sortie après le patch.
 - Une compilation **expire environ 90 jours** après la date de la version de Signal, et Signal peut refuser plus tôt une version trop ancienne : si les mises à jour échouent longtemps, adapter le patch.
 - Une personne dont le dernier message vu n'est pas encore chargé n'apparaît qu'en remontant dans la discussion.
-- Android : il faudrait un projet séparé.
+- Android : testé dans un faux groupe sur émulateur, **pas encore avec un vrai compte ni sur un vrai téléphone**. Pas de lecture par TalkBack des photos.
+- Android : pas de mise à jour automatique ; recompiler au moins tous les 90 jours (voir `PROTOCOLES.md`).
+- Mise à jour PC vers 8.39.1 : échec de compilation dans la nuit du 18/12/2026 (`build:rolldown:prod`), cause à chercher.

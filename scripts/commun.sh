@@ -3,7 +3,13 @@ RACINE="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 SOURCE="$RACINE/Signal-Desktop"          # copie de travail, pour modifier le code
 VERSIONS="$RACINE/versions"              # versions compilées ; « actuelle » = celle utilisée
 PATCH="$RACINE/patches/vu-par.patch"
+REGLES="$RACINE/regles/vu-par.json"      # cas de test communs au PC et à Android
 VERSION="$(cat "$RACINE/VERSION_SIGNAL")" # version sur laquelle le patch a été écrit
+MOLLY="$RACINE/Molly"                    # copie de travail Android
+VERSION_MOLLY="$(cat "$RACINE/VERSION_MOLLY")"
+PATCH_ANDROID="$RACINE/patches/android.patch"
+APK="$RACINE/versions/signalz.apk"
+DEPOT_MOLLY=https://github.com/mollyim/mollyim-android.git
 DEPOT_SIGNAL=https://github.com/signalapp/Signal-Desktop.git
 BAC="$RACINE/outils/bac-a-sable/chrome-sandbox"
 
@@ -23,4 +29,20 @@ charger_outils() {
   fi
   export PATH="$dossier/node_modules/.bin:$PATH"
   hash -r
+}
+
+# Empreinte de ce que la version Android doit suivre : le patch PC et les règles communes
+empreinte_pc() { cat "$PATCH" "$REGLES" | sha256sum | cut -d' ' -f1; }
+
+# Gradle dans la copie de Molly, avec notre nom et notre identifiant d'appli
+gradle_molly() {
+  (
+    cd "$MOLLY"
+    export JAVA_HOME="$RACINE/outils/jdk-21" ANDROID_HOME="${ANDROID_HOME:-$HOME/Android/Sdk}"
+    # Mémoire limitée (Molly demande 12 Go) et rendue après une minute, pour laisser le PC utilisable
+    nice -n 15 ./gradlew --max-workers=6 -Dorg.gradle.daemon.idletimeout=60000 \
+      '-Dorg.gradle.jvmargs=-Xmx6g -XX:+UseParallelGC' -Pkotlin.daemon.jvmargs=-Xmx4g \
+      -PbaseAppTitle=Signalz -PbaseAppFileName=Signalz \
+      -PbasePackageId=io.github.jeanmichelrgb.signalz -PbuildVariants=prodStore "$@"
+  )
 }

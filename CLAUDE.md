@@ -5,24 +5,30 @@
 - **Avis honnête, pas complaisant** : ne pas brosser l'auteur dans le sens du poil. Quand il se trompe, le lui dire
   clairement et expliquer pourquoi : un avis honnête vaut mieux qu'un avis qui le conforte dans son erreur.
 
-# CLAUDE.md — signal-vu-par
+# CLAUDE.md — signalz
 
 Consignes pour Claude Code sur ce dépôt. Répondre et écrire en **français**.
 
 ## Le projet
 
-Signal Desktop modifié, pour un usage personnel : dans les groupes (pas les MP), la photo de chaque membre s'affiche sous le dernier message qu'il a vu. Contexte, limites et pièges : `CHANGELOG.md`.
+Signal modifié pour PC et Android, pour un usage personnel : dans les groupes (pas les MP), la photo de chaque membre s'affiche sous le dernier message qu'il a vu. Contexte, limites et pièges : `CHANGELOG.md`.
 
 | Morceau | Où | Rôle |
 |---|---|---|
-| Patch | `patches/vu-par.patch` | Toute la modification, tests compris (généré, ne pas éditer à la main) |
+| Patch PC | `patches/vu-par.patch` | Toute la modification, tests compris (généré, ne pas éditer à la main) |
+| Patch Android | `patches/android.patch` | Pareil pour Molly, variante libre de Signal Android (généré) |
+| Règles communes | `regles/vu-par.json` | Cas « qui a vu quoi » que les deux versions doivent réussir |
+| Accord | `ACCORD` | État du PC que la version Android a suivi (écrit par `scripts/accorder.sh`) |
 | Scripts | `scripts/` | Installer, tester, lancer, exporter le patch |
-| Version | `VERSION_SIGNAL` | Version de Signal Desktop visée |
+| Versions | `VERSION_SIGNAL`, `VERSION_MOLLY` | Versions de Signal Desktop et de Molly visées |
 | Code de Signal | `Signal-Desktop/` | Copie de travail ignorée par git : on modifie ici, puis `scripts/exporter-patch.sh` |
+| Code de Molly | `Molly/` | Pareil pour Android |
 | Versions utilisées | `versions/` | Compilées par la mise à jour automatique, `actuelle` = celle lancée (ignoré par git) |
 | Outils | `outils/` | Node et pnpm exigés par Signal, bac à sable autorisé (ignoré par git) |
 
 Dans `Signal-Desktop/` : calcul dans `ts/util/seenBy.std.ts`, sélecteur dans `ts/state/selectors/seenBy.dom.ts`, affichage dans `ts/state/smart/SeenByAvatars.dom.tsx`, branché dans `ts/state/smart/TimelineItem.preload.tsx`. Heures de saisie : `ts/util/seenByTyping.dom.ts`, appelé par `ts/models/conversations.preload.ts`.
+
+Dans `Molly/`, tout est dans `app/src/main/java/org/thoughtcrime/securesms/conversation/v2/seenby/` : `SeenBy.kt` (calcul), `SeenByRepository.kt` (lecture de la base), `SeenByDecoration.kt` (affichage), `SeenByTyping.kt` (heures de saisie). Branché dans `ConversationFragment.kt` et `MessageContentProcessor.kt`.
 
 ## Fichiers à lire et tenir à jour
 
@@ -42,14 +48,23 @@ scripts/lancer.sh
 scripts/mettre-a-jour.sh
 # Enregistrer les modifications de Signal-Desktop/
 scripts/exporter-patch.sh
+# Android : tester, compiler, installer sur le téléphone branché
+scripts/tester-android.sh
+scripts/tester-affichage-android.sh
+scripts/construire-android.sh
+scripts/deployer-android.sh
+# Déclarer que la version Android suit le PC
+scripts/accorder.sh "ce qui a été adapté"
 ```
 
 ## Règles
 
+- **La version Android dépend de la version PC** : tout changement fait sur PC est fait aussi sur Android, dans la même tâche et le même commit, sans attendre qu'on le demande. Adapter à l'écran tactile si besoin (survol → toucher). Finir par `scripts/accorder.sh` ; sinon, tests et commit sont bloqués. Ne jamais contourner ce blocage (`--no-verify`, `ACCORD` modifié à la main).
+- Changement de calcul : ajouter d'abord un cas dans `regles/vu-par.json`.
 - Lancer les tests avant de committer ; ne pas committer si ça casse.
 - `sudo` : toujours `sudo -A` (fenêtre de mot de passe), jamais `sudo` seul ni de mot de passe en clair ; scripts et ssh : voir « sudo » dans `PROTOCOLES.md`.
 - Ne jamais committer de secrets (clés, `.env`, keystores, jetons) : vérifier `.gitignore`.
 - Commits courts en français, à l'impératif (« Ajoute… », « Corrige… »).
 - Ne pas pousser ni publier sans qu'on le demande (sauf raccourcis de `PROTOCOLES.md`).
-- Après toute modification dans `Signal-Desktop/` : `scripts/exporter-patch.sh`, sinon elle n'est pas dans le dépôt.
+- Après toute modification dans `Signal-Desktop/` ou `Molly/` : `scripts/exporter-patch.sh`, sinon elle n'est pas dans le dépôt.
 - Ne jamais lancer l'appli avec un vrai compte sans bac à sable (`--no-sandbox`).

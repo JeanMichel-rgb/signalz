@@ -96,10 +96,10 @@ index 0000000..a75a4a9
 +);
 diff --git a/ts/state/smart/SeenByAvatars.dom.tsx b/ts/state/smart/SeenByAvatars.dom.tsx
 new file mode 100644
-index 0000000..79d6886
+index 0000000..b8ea906
 --- /dev/null
 +++ b/ts/state/smart/SeenByAvatars.dom.tsx
-@@ -0,0 +1,72 @@
+@@ -0,0 +1,94 @@
 +// Copyright 2026 Signal Messenger, LLC
 +// SPDX-License-Identifier: AGPL-3.0-only
 +
@@ -107,8 +107,10 @@ index 0000000..79d6886
 +import type { JSX } from 'react';
 +import { isEqual } from 'lodash';
 +import { useSelector } from 'react-redux';
++import { Tooltip } from 'radix-ui';
 +
 +import { Avatar, AvatarSize } from '../../components/Avatar.dom.tsx';
++import { AxoTooltip } from '../../axo/AxoTooltip.dom.tsx';
 +import { tw } from '../../axo/tw.dom.tsx';
 +import type { StateType } from '../reducer.preload.ts';
 +import { getConversationSelector } from '../selectors/conversations.dom.ts';
@@ -142,34 +144,54 @@ index 0000000..79d6886
 +  const hiddenCount = contacts.length - MAX_AVATARS;
 +
 +  return (
-+    <div
-+      className={tw('flex items-center justify-end gap-0.5 px-4 py-0.5')}
-+      role="img"
-+      aria-label={label}
-+      title={label}
-+    >
-+      {contacts.slice(0, MAX_AVATARS).map(contact => (
-+        <Avatar
-+          key={contact.id}
-+          avatarPlaceholderGradient={contact.avatarPlaceholderGradient}
-+          avatarUrl={contact.avatarUrl}
-+          badge={undefined}
-+          color={contact.color}
-+          conversationType="direct"
-+          hasAvatar={contact.hasAvatar}
-+          i18n={i18n}
-+          phoneNumber={contact.phoneNumber}
-+          profileName={contact.profileName}
-+          size={AvatarSize.TWENTY}
-+          title={contact.title}
-+        />
-+      ))}
-+      {hiddenCount > 0 && (
-+        <span className={tw('type-caption text-secondary')}>
-+          +{hiddenCount}
-+        </span>
-+      )}
-+    </div>
++    // Otherwise the previous name may stay while moving to the next photo
++    <Tooltip.Provider delayDuration={0} disableHoverableContent>
++      <div
++        className={tw('flex items-center justify-end gap-0.5 px-4 py-0.5')}
++        role="group"
++        aria-label={label}
++      >
++        {contacts.slice(0, MAX_AVATARS).map(contact => (
++          <AxoTooltip.Root
++            key={contact.id}
++            label={contact.title}
++            tooltipRepeatsTriggerAccessibleName
++          >
++            <button type="button" tabIndex={-1} aria-label={contact.title}>
++              <Avatar
++                avatarPlaceholderGradient={contact.avatarPlaceholderGradient}
++                avatarUrl={contact.avatarUrl}
++                badge={undefined}
++                color={contact.color}
++                conversationType="direct"
++                hasAvatar={contact.hasAvatar}
++                i18n={i18n}
++                phoneNumber={contact.phoneNumber}
++                profileName={contact.profileName}
++                size={AvatarSize.TWENTY}
++                title={contact.title}
++              />
++            </button>
++          </AxoTooltip.Root>
++        ))}
++        {hiddenCount > 0 && (
++          <AxoTooltip.Root
++            label={contacts
++              .slice(MAX_AVATARS)
++              .map(contact => contact.title)
++              .join(', ')}
++          >
++            <button
++              type="button"
++              tabIndex={-1}
++              className={tw('type-caption text-secondary')}
++            >
++              +{hiddenCount}
++            </button>
++          </AxoTooltip.Root>
++        )}
++      </div>
++    </Tooltip.Provider>
 +  );
 +});
 diff --git a/ts/state/smart/TimelineItem.preload.tsx b/ts/state/smart/TimelineItem.preload.tsx
@@ -208,10 +230,10 @@ index a18569e..6fe4dfd 100644
  });
 diff --git a/ts/test-mock/messaging/seen_by_test.node.ts b/ts/test-mock/messaging/seen_by_test.node.ts
 new file mode 100644
-index 0000000..bd17fe0
+index 0000000..365779d
 --- /dev/null
 +++ b/ts/test-mock/messaging/seen_by_test.node.ts
-@@ -0,0 +1,179 @@
+@@ -0,0 +1,196 @@
 +// Copyright 2026 Signal Messenger, LLC
 +// SPDX-License-Identifier: AGPL-3.0-only
 +
@@ -298,7 +320,7 @@ index 0000000..bd17fe0
 +      page
 +        .locator('[data-message-id]')
 +        .filter({ hasText: text })
-+        .locator('[role="img"][aria-label^="Read by"]');
++        .locator('[role="group"][aria-label^="Read by"]');
 +    const shot = async (name: string) => {
 +      if (process.env.SEEN_BY_SCREENSHOTS) {
 +        await page.screenshot({
@@ -315,6 +337,21 @@ index 0000000..bd17fe0
 +      3
 +    );
 +    await shot('1-all-read');
++
++    // Hovering a photo shows the name of that person only
++    const hover = async ({ profileName }: PrimaryDevice) => {
++      await seenAt('first message')
++        .getByRole('button', { name: profileName, exact: true })
++        .hover();
++      await expect(
++        page.locator('[data-radix-popper-content-wrapper] [role="tooltip"]')
++      ).toHaveText(profileName);
++    };
++    await hover(alice);
++    await hover(bob);
++    await hover(carol);
++    await shot('1b-hover');
++    await page.mouse.move(0, 0);
 +
 +    const second = await send('second message');
 +    await read(alice, second);
@@ -345,12 +382,14 @@ index 0000000..bd17fe0
 +    await shot('3-bob-replied');
 +
 +    // Typing without sending anything is enough
++    // Signal drops it unless both timestamps are the same
++    const typingAt = Date.now();
 +    await carol.sendRaw(
 +      desktop,
 +      {
 +        content: {
 +          typingMessage: {
-+            timestamp: BigInt(Date.now()),
++            timestamp: BigInt(typingAt),
 +            action: Proto.TypingMessage.Action.STARTED,
 +            groupId: Buffer.from(group.id, 'base64'),
 +          },
@@ -358,7 +397,7 @@ index 0000000..bd17fe0
 +        pniSignatureMessage: null,
 +        senderKeyDistributionMessage: null,
 +      },
-+      { timestamp: Date.now() }
++      { timestamp: typingAt }
 +    );
 +    await expect(
 +      seenAt('reply from bob').locator('.module-Avatar')
@@ -387,120 +426,90 @@ index 0000000..bd17fe0
 +      newPage
 +        .locator('[data-message-id]')
 +        .filter({ hasText: 'reply from bob' })
-+        .locator('[role="img"][aria-label^="Read by"] .module-Avatar')
++        .locator('[role="group"][aria-label^="Read by"] .module-Avatar')
 +    ).toHaveCount(2);
 +  });
 +});
-diff --git a/ts/test-node/util/seenBy_test.std.ts b/ts/test-node/util/seenBy_test.std.ts
+diff --git a/ts/test-node/util/seenBy_test.node.ts b/ts/test-node/util/seenBy_test.node.ts
 new file mode 100644
-index 0000000..e9bb8f8
+index 0000000..3aa8d97
 --- /dev/null
-+++ b/ts/test-node/util/seenBy_test.std.ts
-@@ -0,0 +1,105 @@
++++ b/ts/test-node/util/seenBy_test.node.ts
+@@ -0,0 +1,75 @@
 +// Copyright 2026 Signal Messenger, LLC
 +// SPDX-License-Identifier: AGPL-3.0-only
 +
++import { readFileSync } from 'node:fs';
 +import { assert } from 'chai';
 +
-+import { SendStatus } from '../../messages/MessageSendState.std.ts';
++import type { SendStatus } from '../../messages/MessageSendState.std.ts';
 +import { generateAci } from '../../test-helpers/serviceIdUtils.std.ts';
 +import { getSeenBy } from '../../util/seenBy.std.ts';
 +
++type Statuses = Record<string, keyof typeof SendStatus>;
++
++type Case = {
++  nom: string;
++  messages: Array<{
++    id: number;
++    type: string;
++    auteur?: string;
++    recu?: number;
++    statuts?: Statuses;
++    versions?: Array<Statuses>;
++    reactions?: Array<string>;
++  }>;
++  saisie?: Record<string, number>;
++  attendu: Record<string, Array<string>>;
++};
++
++// Shared with the Android version: both must pass the same cases
++const rulesPath = process.env.SIGNALZ_RULES;
++if (!rulesPath) {
++  throw new Error('SIGNALZ_RULES must be the path of regles/vu-par.json');
++}
++const { cas: cases }: { cas: Array<Case> } = JSON.parse(
++  readFileSync(rulesPath, 'utf8')
++);
++
 +describe('getSeenBy', () => {
-+  const aliceAci = generateAci();
-+  const memberIds = new Set(['alice', 'bob', 'carol']);
-+  const getConversationId = (aci: string) =>
-+    aci === aliceAci ? 'alice' : undefined;
-+  const run = (
-+    messageIds: Array<string>,
-+    messages: Parameters<typeof getSeenBy>[0]['messages'],
-+    typingAtByMemberId?: Record<string, number>
-+  ) =>
-+    getSeenBy({
-+      getConversationId,
-+      memberIds,
-+      messageIds,
-+      messages,
-+      typingAtByMemberId,
++  const members = ['alice', 'bob', 'carol'];
++  const acis = new Map(members.map(id => [id, generateAci()]));
++
++  const toSendStates = (statuses: Statuses = {}) =>
++    Object.fromEntries(
++      Object.entries(statuses).map(([id, status]) => [
++        id,
++        { status: status as SendStatus },
++      ])
++    );
++
++  for (const { nom, messages, saisie, attendu } of cases) {
++    it(nom, () => {
++      const result = getSeenBy({
++        getConversationId: aci => members.find(id => acis.get(id) === aci),
++        memberIds: new Set(members),
++        messageIds: messages.map(({ id }) => String(id)),
++        messages: Object.fromEntries(
++          messages.map(message => [
++            String(message.id),
++            {
++              type: message.type,
++              sourceServiceId: acis.get(message.auteur ?? ''),
++              received_at_ms: message.recu,
++              sendStateByConversationId: toSendStates(message.statuts),
++              editHistory: message.versions?.map(statuses => ({
++                sendStateByConversationId: toSendStates(statuses),
++              })),
++              reactions: message.reactions?.map(fromId => ({ fromId })),
++            },
++          ])
++        ),
++        typingAtByMemberId: saisie,
++      });
++      assert.deepEqual(result, attendu);
 +    });
-+
-+  const sent = (states: Record<string, SendStatus>) => ({
-+    type: 'outgoing',
-+    sendStateByConversationId: Object.fromEntries(
-+      Object.entries(states).map(([id, status]) => [id, { status }])
-+    ),
-+  });
-+
-+  it('places each member once, at the newest message they read', () => {
-+    const { Read, Viewed, Delivered } = SendStatus;
-+    assert.deepEqual(
-+      run(['m1', 'm2'], {
-+        m1: sent({ alice: Read, bob: Read, carol: Delivered }),
-+        m2: sent({ alice: Viewed, bob: Delivered, carol: Delivered }),
-+      }),
-+      { m2: ['alice'], m1: ['bob'] }
-+    );
-+  });
-+
-+  it('counts sending and reacting as seeing', () => {
-+    assert.deepEqual(
-+      run(['m1', 'm2'], {
-+        m1: sent({ alice: SendStatus.Read, bob: SendStatus.Read }),
-+        m2: {
-+          type: 'incoming',
-+          sourceServiceId: aliceAci,
-+          reactions: [{ fromId: 'bob' }],
-+        },
-+      }),
-+      { m2: ['alice', 'bob'] }
-+    );
-+  });
-+
-+  it('ignores skipped sends, former members and notifications', () => {
-+    assert.deepEqual(
-+      run(['m1', 'm2'], {
-+        m1: sent({ bob: SendStatus.Skipped, dave: SendStatus.Read }),
-+        m2: { type: 'group-v2-change', sourceServiceId: aliceAci },
-+      }),
-+      {}
-+    );
-+  });
-+
-+  it('places typing members at the newest message they had received', () => {
-+    const { Delivered, Sent, Read } = SendStatus;
-+    const messages = {
-+      m1: { type: 'incoming', received_at_ms: 10 },
-+      m2: {
-+        ...sent({ alice: Delivered, bob: Sent, carol: Read }),
-+        received_at_ms: 20,
-+      },
-+      m3: { type: 'incoming', received_at_ms: 30 },
-+    };
-+    assert.deepEqual(
-+      run(['m1', 'm2', 'm3'], messages, { alice: 25, bob: 25, carol: 15 }),
-+      { m2: ['carol', 'alice'], m1: ['bob'] }
-+    );
-+    assert.deepEqual(run(['m1', 'm2', 'm3'], messages, { bob: 30 }), {
-+      m3: ['bob'],
-+      m2: ['carol'],
-+    });
-+    assert.deepEqual(run(['m1'], messages, { alice: 5 }), {});
-+  });
-+
-+  it('remembers who read a message before it was edited', () => {
-+    assert.deepEqual(
-+      run(['m1'], {
-+        m1: {
-+          ...sent({ bob: SendStatus.Sent }),
-+          editHistory: [
-+            sent({ bob: SendStatus.Sent }),
-+            sent({ bob: SendStatus.Read }),
-+          ],
-+        },
-+      }),
-+      { m1: ['bob'] }
-+    );
-+  });
++  }
 +});
 diff --git a/ts/types/StorageKeys.std.ts b/ts/types/StorageKeys.std.ts
 index 5ee4e22..a6e73b6 100644

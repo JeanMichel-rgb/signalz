@@ -1,6 +1,6 @@
-# signal-vu-par
+# signalz
 
-Signal Desktop modifié : dans les groupes, la photo de chaque membre s'affiche sous le dernier message qu'il a vu, comme sur Messenger. Rien ne change dans les messages privés.
+Signal modifié, pour PC et Android : dans les groupes, la photo de chaque membre s'affiche sous le dernier message qu'il a vu, comme sur Messenger. Rien ne change dans les messages privés.
 
 ## Démarrer
 
@@ -14,13 +14,23 @@ scripts/lancer.sh
 
 Au premier lancement, associer l'appli depuis le téléphone : Signal > Paramètres > Appareils associés. Le Signal habituel reste installé à part, avec son propre profil.
 
+## Android
+
+```bash
+scripts/installer-android.sh      # outils et code de Molly, variante libre de Signal Android
+scripts/construire-android.sh     # versions/signalz.apk
+scripts/deployer-android.sh       # téléphone branché, débogage USB activé
+```
+
+L'appli s'installe à côté de Signal. Au premier lancement, l'**associer à un compte existant**, sans y enregistrer son numéro (cela déconnecterait Signal). Toucher une photo affiche le nom. La version Android suit la version PC : voir `PROTOCOLES.md`.
+
 ## Limites
 
 - Signal n'envoie l'accusé de lecture qu'à **l'auteur** du message. La position d'une photo vient donc de ce qui est certain : tes messages que la personne a lus, ceux qu'elle a écrits, ceux auxquels elle a réagi, et le dernier message reçu quand elle écrit (très probable, pas certain).
 - Les accusés de lecture (et les indicateurs de saisie, pour ce dernier cas) doivent être activés chez toi (Paramètres > Confidentialité) et chez la personne.
-- Ordinateur seulement, et toi seul vois les photos.
+- Toi seul vois les photos.
 
-Projet non officiel, sans lien avec Signal. Le patch dérive de [Signal Desktop](https://github.com/signalapp/Signal-Desktop), sous licence AGPL-3.0.
+Projet non officiel, sans lien avec Signal. Les patchs dérivent de [Signal Desktop](https://github.com/signalapp/Signal-Desktop) et de [Molly](https://github.com/mollyim/mollyim-android), sous licence AGPL-3.0.
 
 ---
 

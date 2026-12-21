@@ -35,5 +35,6 @@ build/
 
 # Signal Desktop (retéléchargé par scripts/installer.sh) et outils locaux
 /Signal-Desktop/
+/Molly/
 /versions/
 /outils/

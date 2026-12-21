@@ -1,6 +1,6 @@
 # Protocoles
 
-Marches à suivre pour travailler sur signal-vu-par.
+Marches à suivre pour travailler sur signalz.
 
 **À tenir à jour** : dès qu'une étape change (nouvel outil, chemin, script, vérification, piège rencontré), corriger ce fichier dans le même commit.
 
@@ -63,6 +63,27 @@ Teste `Signal-Desktop/` (ou le dossier donné), sans fenêtre, avec un faux serv
 3. `scripts/exporter-patch.sh`, puis committer `patches/vu-par.patch`.
 4. Pour l'utiliser au quotidien sans attendre la prochaine version de Signal : `RECONSTRUIRE=1 scripts/mettre-a-jour.sh`, puis fermer et rouvrir l'appli.
 
+## Garder Android accordé au PC
+
+Le code ne peut pas être partagé (TypeScript d'un côté, Kotlin de l'autre). Le lien tient à trois choses : les règles communes `regles/vu-par.json`, testées des deux côtés ; `ACCORD`, l'empreinte du patch PC et des règles que la version Android a suivis ; le crochet `.githooks/pre-commit`, qui refuse un commit si cette empreinte a changé.
+
+1. Modifier le PC (section précédente) et les règles si le calcul change.
+2. Faire le même changement dans `Molly/`.
+3. `scripts/accorder.sh "ce qui a été adapté"` : exporte les patchs, teste Android, met `ACCORD` à jour. Si rien n'est à faire côté Android, dire pourquoi.
+4. `scripts/tester.sh`, puis committer le tout ensemble.
+
+Une fois par copie du dépôt : `git config core.hooksPath .githooks`.
+
+## Android
+
+- **Préparer** : `scripts/installer-android.sh` (JDK dans `outils/`, SDK dans `~/Android/Sdk`, copie de Molly).
+- **Compiler** : `scripts/construire-android.sh` donne `versions/signalz.apk`, signé.
+- **Clé de signature** : `~/.config/signalz/` (clé et mot de passe), jamais dans le dépôt. **À sauvegarder hors du PC** : sans elle, il faut désinstaller l'appli et réassocier le téléphone.
+- **Installer** : activer le débogage USB sur le téléphone, le brancher, puis `scripts/deployer-android.sh`. Les données sont gardées.
+- **Première fois** : dans Signalz sur le téléphone, choisir d'associer l'appli à un compte existant, puis scanner le code depuis Signal > Paramètres > Appareils associés. **Ne jamais y enregistrer le numéro** : cela déconnecterait le Signal officiel.
+- **Test de l'affichage** : `scripts/tester-affichage-android.sh [DOSSIER]` ouvre un faux groupe dans un émulateur jetable, sans compte, et copie des captures. À lancer après un changement d'affichage.
+- **Nouvelle version de Molly** : au moins tous les 90 jours, sinon l'appli expire. Changer `VERSION_MOLLY`, renommer `Molly/`, relancer `scripts/installer-android.sh` ; si le patch ne passe pas, l'appliquer avec `git apply --reject` et corriger. Puis accorder, compiler, installer.
+
 ## Mises à jour de Signal
 
 **Automatiques** : `scripts/activer-maj-auto.sh` (une fois par machine ; `--desactiver` pour arrêter). Chaque jour, une minuterie systemd lance `scripts/mettre-a-jour.sh` : dernière version stable, patch, compilation, tests sans fenêtre. La bascule ne se fait que si tout réussit ; une notification invite alors à rouvrir l'appli.
@@ -87,5 +108,6 @@ Teste `Signal-Desktop/` (ou le dossier donné), sans fenêtre, avec un faux serv
 4. **Taguer et publier** :
    ```bash
    git tag vX.Y.Z && git push && git push --tags
-   gh release create vX.Y.Z --generate-notes
+   gh release create vX.Y.Z --generate-notes "versions/signalz.apk#signalz-X.Y.Z.apk"
    ```
+   Avant, `scripts/construire-android.sh` si `Molly/` a changé depuis le dernier APK. La version PC n'est pas jointe : elle se compile sur le PC (`scripts/installer.sh`).
