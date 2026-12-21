@@ -1,3 +1,10 @@
+## Impératif (demandé par l'auteur le 21/12/2026)
+
+- **Se remettre en question** : avant chaque décision et chaque affirmation, la remettre en question (la vérifier,
+  chercher ce qui pourrait la contredire, dire son degré de certitude) pour limiter au maximum les erreurs.
+- **Avis honnête, pas complaisant** : ne pas brosser l'auteur dans le sens du poil. Quand il se trompe, le lui dire
+  clairement et expliquer pourquoi : un avis honnête vaut mieux qu'un avis qui le conforte dans son erreur.
+
 # CLAUDE.md — signal-vu-par
 
 Consignes pour Claude Code sur ce dépôt. Répondre et écrire en **français**.
