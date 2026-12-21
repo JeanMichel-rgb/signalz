@@ -1,0 +1,89 @@
+{
+  "aPropos": "Règles communes aux versions PC et Android : les onglets de conversations. Un état est la liste des onglets, de gauche à droite, et l'onglet actif (null s'il n'y en a pas). Actions : ouvrir (une conversation, depuis la liste ou une notification), fermer, suivant, precedent. Chaque étape donne l'état attendu après l'action. Un nouveau cas doit passer dans les deux versions.",
+  "cas": [
+    {
+      "nom": "ouvrir une conversation ajoute son onglet à la fin et l'active",
+      "depart": { "onglets": [], "actif": null },
+      "etapes": [
+        { "action": "ouvrir", "conversation": "a", "onglets": ["a"], "actif": "a" },
+        { "action": "ouvrir", "conversation": "b", "onglets": ["a", "b"], "actif": "b" },
+        { "action": "ouvrir", "conversation": "c", "onglets": ["a", "b", "c"], "actif": "c" }
+      ]
+    },
+    {
+      "nom": "rouvrir une conversation active son onglet sans le dupliquer ni le déplacer",
+      "depart": { "onglets": ["a", "b", "c"], "actif": "c" },
+      "etapes": [
+        { "action": "ouvrir", "conversation": "a", "onglets": ["a", "b", "c"], "actif": "a" }
+      ]
+    },
+    {
+      "nom": "fermer l'onglet actif active celui de droite",
+      "depart": { "onglets": ["a", "b", "c"], "actif": "b" },
+      "etapes": [
+        { "action": "fermer", "conversation": "b", "onglets": ["a", "c"], "actif": "c" }
+      ]
+    },
+    {
+      "nom": "fermer l'onglet actif tout à droite active celui de gauche",
+      "depart": { "onglets": ["a", "b", "c"], "actif": "c" },
+      "etapes": [
+        { "action": "fermer", "conversation": "c", "onglets": ["a", "b"], "actif": "b" }
+      ]
+    },
+    {
+      "nom": "fermer un autre onglet garde l'onglet actif",
+      "depart": { "onglets": ["a", "b", "c"], "actif": "a" },
+      "etapes": [
+        { "action": "fermer", "conversation": "c", "onglets": ["a", "b"], "actif": "a" }
+      ]
+    },
+    {
+      "nom": "fermer le dernier onglet ne laisse aucune conversation ouverte",
+      "depart": { "onglets": ["a"], "actif": "a" },
+      "etapes": [
+        { "action": "fermer", "conversation": "a", "onglets": [], "actif": null }
+      ]
+    },
+    {
+      "nom": "fermer une conversation sans onglet ne change rien",
+      "depart": { "onglets": ["a", "b"], "actif": "a" },
+      "etapes": [
+        { "action": "fermer", "conversation": "z", "onglets": ["a", "b"], "actif": "a" }
+      ]
+    },
+    {
+      "nom": "suivant et précédent font le tour des onglets",
+      "depart": { "onglets": ["a", "b", "c"], "actif": "a" },
+      "etapes": [
+        { "action": "suivant", "onglets": ["a", "b", "c"], "actif": "b" },
+        { "action": "suivant", "onglets": ["a", "b", "c"], "actif": "c" },
+        { "action": "suivant", "onglets": ["a", "b", "c"], "actif": "a" },
+        { "action": "precedent", "onglets": ["a", "b", "c"], "actif": "c" },
+        { "action": "precedent", "onglets": ["a", "b", "c"], "actif": "b" }
+      ]
+    },
+    {
+      "nom": "sans onglet actif, suivant va au premier et précédent au dernier",
+      "depart": { "onglets": ["a", "b", "c"], "actif": null },
+      "etapes": [
+        { "action": "suivant", "onglets": ["a", "b", "c"], "actif": "a" }
+      ]
+    },
+    {
+      "nom": "sans onglet actif, précédent va au dernier",
+      "depart": { "onglets": ["a", "b", "c"], "actif": null },
+      "etapes": [
+        { "action": "precedent", "onglets": ["a", "b", "c"], "actif": "c" }
+      ]
+    },
+    {
+      "nom": "sans aucun onglet, suivant et précédent ne font rien",
+      "depart": { "onglets": [], "actif": null },
+      "etapes": [
+        { "action": "suivant", "onglets": [], "actif": null },
+        { "action": "precedent", "onglets": [], "actif": null }
+      ]
+    }
+  ]
+}

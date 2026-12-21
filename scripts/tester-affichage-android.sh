@@ -1,12 +1,13 @@
 #!/usr/bin/env bash
-# tester-affichage-android.sh [DOSSIER] : ouvre un faux groupe dans un émulateur sans fenêtre
-# et vérifie les photos à l'écran. Captures copiées dans DOSSIER. Aucun compte utilisé.
+# tester-affichage-android.sh [DOSSIER] : ouvre de fausses conversations dans un émulateur sans fenêtre
+# et vérifie les photos et les onglets à l'écran. Captures copiées dans DOSSIER. Aucun compte utilisé.
 # AVD choisit l'émulateur (par défaut le premier trouvé) ; son contenu n'est pas modifié.
 set -euo pipefail
 source "$(dirname "$0")/commun.sh"
 sdk="${ANDROID_HOME:-$HOME/Android/Sdk}"
 appli=io.github.jeanmichelrgb.signalz
-test=org.thoughtcrime.securesms.conversation.v2.seenby.SeenByInstrumentationTest
+tests=org.thoughtcrime.securesms.conversation.v2
+seen_by=$tests.seenby.SeenByInstrumentationTest
 # Toujours cet émulateur-là : le test efface les données de l'appli
 port=5580
 adb() { "$sdk/platform-tools/adb" -s "emulator-$port" "$@"; }
@@ -34,10 +35,11 @@ sorties="$MOLLY/app/build/outputs/apk"
 adb install -r -g "$(ls "$sorties"/prodStore/debug/*.apk)"
 adb install -r -g "$(ls "$sorties"/androidTest/prodStore/debug/*.apk)"
 echec=0
-for cas in followsTheLastMessageSeenByEachMember showsNothingInDirectConversations; do
+for cas in "$seen_by#followsTheLastMessageSeenByEachMember" "$seen_by#showsNothingInDirectConversations" \
+  "$tests.tabs.ConversationTabsInstrumentationTest#opensSwitchesAndClosesConversations"; do
   adb shell pm clear "$appli" > /dev/null
   # « am instrument » réussit même si le test échoue
-  resultat="$(adb shell am instrument -w -e class "$test#$cas" "$appli.test/org.thoughtcrime.securesms.testing.SignalTestRunner")"
+  resultat="$(adb shell am instrument -w -e class "$cas" "$appli.test/org.thoughtcrime.securesms.testing.SignalTestRunner")"
   echo "$resultat"
   if ! grep -q '^OK (1 test)' <<< "$resultat"; then
     echec=1
@@ -45,6 +47,6 @@ for cas in followsTheLastMessageSeenByEachMember showsNothingInDirectConversatio
   fi
 done
 if [ -n "${1:-}" ]; then
-  for image in $(adb shell 'ls /data/local/tmp/seenby-*.png 2>/dev/null' | tr -d '\r'); do adb pull "$image" "$1/"; done
+  for image in $(adb shell 'ls /data/local/tmp/seenby-*.png /data/local/tmp/tabs-*.png 2>/dev/null' | tr -d '\r'); do adb pull "$image" "$1/"; done
 fi
 exit "$echec"

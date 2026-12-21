@@ -3,7 +3,7 @@ RACINE="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 SOURCE="$RACINE/Signal-Desktop"          # copie de travail, pour modifier le code
 VERSIONS="$RACINE/versions"              # versions compilées ; « actuelle » = celle utilisée
 PATCH="$RACINE/patches/vu-par.patch"
-REGLES="$RACINE/regles/vu-par.json"      # cas de test communs au PC et à Android
+REGLES="$RACINE/regles"                  # cas de test communs au PC et à Android
 VERSION="$(cat "$RACINE/VERSION_SIGNAL")" # version sur laquelle le patch a été écrit
 MOLLY="$RACINE/Molly"                    # copie de travail Android
 VERSION_MOLLY="$(cat "$RACINE/VERSION_MOLLY")"
@@ -32,7 +32,7 @@ charger_outils() {
 }
 
 # Empreinte de ce que la version Android doit suivre : le patch PC et les règles communes
-empreinte_pc() { cat "$PATCH" "$REGLES" | sha256sum | cut -d' ' -f1; }
+empreinte_pc() { cat "$PATCH" "$REGLES"/*.json | sha256sum | cut -d' ' -f1; }
 
 # Gradle dans la copie de Molly, avec notre nom et notre identifiant d'appli
 gradle_molly() {

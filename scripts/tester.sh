@@ -26,9 +26,9 @@ export ELECTRON_OVERRIDE_DIST_PATH="$enveloppe"
 preparation="$(grep -o 'ts/test-node/setup[^ ]*' package.json | head -1)"
 SIGNALZ_RULES="$REGLES" NODE_ENV=test NODE_OPTIONS='--import=tsx' LANG=en-us timeout 120 pnpm exec electron-mocha \
   --timeout 10000 --extension ts,tsx,js,mjs \
-  --file "$preparation" ts/test-node/util/seenBy_test.node.ts
+  --file "$preparation" ts/test-node/util/seenBy_test.node.ts ts/test-node/util/conversationTabs_test.node.ts
 pnpm run build:rolldown:prod
 LIBSIGNAL_TESTING=1 timeout 300 node scripts/mocha-separator.mjs \
-  --require ts/test-mock/setup-ci.node.ts -- ts/test-mock/messaging/seen_by_test.node.ts
+  --require ts/test-mock/setup-ci.node.ts -- ts/test-mock/messaging/seen_by_test.node.ts ts/test-mock/messaging/conversation_tabs_test.node.ts
 # La copie de travail n'est bonne que si la version Android suit
 [ "$dossier" != "$SOURCE" ] || "$RACINE/scripts/verifier-accord.sh"

@@ -17,7 +17,7 @@ Signal modifié pour PC et Android, pour un usage personnel : dans les groupes (
 |---|---|---|
 | Patch PC | `patches/vu-par.patch` | Toute la modification, tests compris (généré, ne pas éditer à la main) |
 | Patch Android | `patches/android.patch` | Pareil pour Molly, variante libre de Signal Android (généré) |
-| Règles communes | `regles/vu-par.json` | Cas « qui a vu quoi » que les deux versions doivent réussir |
+| Règles communes | `regles/` | Cas que les deux versions doivent réussir : « qui a vu quoi » (`vu-par.json`), onglets (`onglets.json`) |
 | Accord | `ACCORD` | État du PC que la version Android a suivi (écrit par `scripts/accorder.sh`) |
 | Scripts | `scripts/` | Installer, tester, lancer, exporter le patch |
 | Versions | `VERSION_SIGNAL`, `VERSION_MOLLY` | Versions de Signal Desktop et de Molly visées |
@@ -26,9 +26,9 @@ Signal modifié pour PC et Android, pour un usage personnel : dans les groupes (
 | Versions utilisées | `versions/` | Compilées par la mise à jour automatique, `actuelle` = celle lancée (ignoré par git) |
 | Outils | `outils/` | Node et pnpm exigés par Signal, bac à sable autorisé (ignoré par git) |
 
-Dans `Signal-Desktop/` : calcul dans `ts/util/seenBy.std.ts`, sélecteur dans `ts/state/selectors/seenBy.dom.ts`, affichage dans `ts/state/smart/SeenByAvatars.dom.tsx`, branché dans `ts/state/smart/TimelineItem.preload.tsx`. Heures de saisie : `ts/util/seenByTyping.dom.ts`, appelé par `ts/models/conversations.preload.ts`.
+Dans `Signal-Desktop/` : calcul dans `ts/util/seenBy.std.ts`, sélecteur dans `ts/state/selectors/seenBy.dom.ts`, affichage dans `ts/state/smart/SeenByAvatars.dom.tsx`, branché dans `ts/state/smart/TimelineItem.preload.tsx`. Heures de saisie : `ts/util/seenByTyping.dom.ts`, appelé par `ts/models/conversations.preload.ts`. Onglets : règles dans `ts/util/conversationTabs.std.ts`, barre et raccourcis dans `ts/state/smart/ConversationTabs.preload.tsx`, branchée dans `ts/components/ChatsTab.dom.tsx`.
 
-Dans `Molly/`, tout est dans `app/src/main/java/org/thoughtcrime/securesms/conversation/v2/seenby/` : `SeenBy.kt` (calcul), `SeenByRepository.kt` (lecture de la base), `SeenByDecoration.kt` (affichage), `SeenByTyping.kt` (heures de saisie). Branché dans `ConversationFragment.kt` et `MessageContentProcessor.kt`.
+Dans `Molly/`, tout est dans `app/src/main/java/org/thoughtcrime/securesms/conversation/v2/seenby/` : `SeenBy.kt` (calcul), `SeenByRepository.kt` (lecture de la base), `SeenByDecoration.kt` (affichage), `SeenByTyping.kt` (heures de saisie). Branché dans `ConversationFragment.kt` et `MessageContentProcessor.kt`. Onglets dans `conversation/v2/tabs/` : `ConversationTabs.kt` (règles et stockage), `ConversationTabsView.kt` (bandeau), placé dans `v2_conversation_fragment.xml`.
 
 ## Fichiers à lire et tenir à jour
 
@@ -60,7 +60,7 @@ scripts/accorder.sh "ce qui a été adapté"
 ## Règles
 
 - **La version Android dépend de la version PC** : tout changement fait sur PC est fait aussi sur Android, dans la même tâche et le même commit, sans attendre qu'on le demande. Adapter à l'écran tactile si besoin (survol → toucher). Finir par `scripts/accorder.sh` ; sinon, tests et commit sont bloqués. Ne jamais contourner ce blocage (`--no-verify`, `ACCORD` modifié à la main).
-- Changement de calcul : ajouter d'abord un cas dans `regles/vu-par.json`.
+- Changement de calcul ou de règle des onglets : ajouter d'abord un cas dans `regles/`.
 - Lancer les tests avant de committer ; ne pas committer si ça casse.
 - `sudo` : toujours `sudo -A` (fenêtre de mot de passe), jamais `sudo` seul ni de mot de passe en clair ; scripts et ssh : voir « sudo » dans `PROTOCOLES.md`.
 - Ne jamais committer de secrets (clés, `.env`, keystores, jetons) : vérifier `.gitignore`.

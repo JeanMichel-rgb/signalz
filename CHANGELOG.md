@@ -23,6 +23,8 @@ Dernière mise à jour : 21/12/2026, version **0.5.0** (Signal Desktop 8.38.0, M
 
 Au survol d'une photo : le nom de la personne. Au-delà de 12 photos sur un message : « +N », et les autres noms au survol.
 
+**Onglets** : chaque conversation ouverte a un onglet, comme dans un navigateur, gardé au redémarrage. Sur PC, barre au-dessus de la discussion ; Ctrl+Tab / Ctrl+Maj+Tab, Ctrl+W, clic du milieu ; Ctrl+Maj+H masque la liste. Sur Android, bandeau sous le titre : toucher, croix ou appui long, glisser sur le bandeau.
+
 ## 2. Historique
 
 | Version | Date | Changements |
@@ -31,6 +33,7 @@ Au survol d'une photo : le nom de la personne. Au-delà de 12 photos sur un mess
 | 0.2.0 | 16/12/2026 | Mises à jour automatiques, testées avant bascule. Patch réduit (12 lignes dans le code existant de Signal). |
 | 0.3.0 | 16/12/2026 | Icône en bulle noire sur fond blanc (dessin et taille du Signal officiel), entrée « Signal vu par » dans le menu des applications. |
 | 0.4.0 | 16/12/2026 | Indicateurs de saisie : quelqu'un qui écrit est placé au dernier message reçu. `RECONSTRUIRE=1` pour refaire la version actuelle. Appli renommée « Signalz ». |
+| À sortir | 21/12/2026 | Onglets de conversations sur PC et Android ; liste masquable sur PC. Règles communes rangées dans `regles/`. |
 | 0.5.0 | 21/12/2026 | Nom de la personne au survol de sa photo. Version Android (Molly 8.37.3-2), accordée au PC par des règles communes. Dépôt renommé `signalz`. Test de saisie rendu stable. |
 
 ## 3. Choix techniques
@@ -47,6 +50,11 @@ Au survol d'une photo : le nom de la personne. Au-delà de 12 photos sur un mess
 - **Android : base Molly, et non Signal** — **pourquoi** : elle s'installe à côté du Signal officiel et s'associe comme un appareil de plus ; le compte principal n'est pas touché.
 - **Android : photos dessinées comme une décoration de liste**, comme les en-têtes de date — **pourquoi** : aucune des nombreuses mises en page de messages à modifier ; 8 lignes ajoutées dans le code existant. Au toucher, le nom s'affiche (pas de survol sur un téléphone).
 - **PC et Android liés par des règles testées des deux côtés et un blocage du commit**, pas par du code partagé — **pourquoi** : TypeScript et Kotlin ; embarquer un moteur JavaScript dans l'appli n'aurait partagé que le calcul, pas l'affichage.
+- **Onglets : Ctrl+Tab repris à Signal**, qui s'en servait pour la conversation suivante de la liste — **pourquoi** : c'est le raccourci des navigateurs ; Alt+↑/↓ fait toujours ce travail. Écoute en phase de capture, avant les raccourcis de Signal. Le guide des raccourcis de Signal n'est pas corrigé.
+- **Onglets ajoutés quand la conversation affichée change**, et non à chaque rendu — **pourquoi** : sinon fermer l'onglet actif le rouvrirait aussitôt.
+- **Android : glisser sur le bandeau, pas sur les messages** — **pourquoi** : glisser un message vers la droite sert déjà à y répondre. Le bandeau ne défile pas au doigt ; il se cale sur l'onglet actif.
+- **Android : changer d'onglet remplace la conversation affichée** — **pourquoi** : Molly traite une conversation comme une racine de navigation ; le bouton retour ramène à la liste, sans repasser par chaque onglet.
+- **Android : pas de liste à masquer ni de point « non lu »** — **pourquoi** : sur téléphone la liste est un autre écran ; le point demanderait de suivre les messages de chaque onglet.
 
 ## 4. Pièges rencontrés
 

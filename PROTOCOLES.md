@@ -65,7 +65,7 @@ Teste `Signal-Desktop/` (ou le dossier donné), sans fenêtre, avec un faux serv
 
 ## Garder Android accordé au PC
 
-Le code ne peut pas être partagé (TypeScript d'un côté, Kotlin de l'autre). Le lien tient à trois choses : les règles communes `regles/vu-par.json`, testées des deux côtés ; `ACCORD`, l'empreinte du patch PC et des règles que la version Android a suivis ; le crochet `.githooks/pre-commit`, qui refuse un commit si cette empreinte a changé.
+Le code ne peut pas être partagé (TypeScript d'un côté, Kotlin de l'autre). Le lien tient à trois choses : les règles communes du dossier `regles/`, testées des deux côtés ; `ACCORD`, l'empreinte du patch PC et des règles que la version Android a suivis ; le crochet `.githooks/pre-commit`, qui refuse un commit si cette empreinte a changé.
 
 1. Modifier le PC (section précédente) et les règles si le calcul change.
 2. Faire le même changement dans `Molly/`.
