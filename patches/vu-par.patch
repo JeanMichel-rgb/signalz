@@ -17,16 +17,15 @@ index 9b2036f..56fa207 100644
      renderLeftPane: () => <>{null}</>,
      renderMiniPlayer: () => <>{null}</>,
 diff --git a/ts/components/ChatsTab.dom.tsx b/ts/components/ChatsTab.dom.tsx
-index c678388..830e417 100644
+index a667b7e..49e0e3a 100644
 --- a/ts/components/ChatsTab.dom.tsx
 +++ b/ts/components/ChatsTab.dom.tsx
-@@ -7,16 +7,20 @@ import type { LocalizerType } from '../types/I18N.std.ts';
+@@ -7,16 +7,19 @@ import type { LocalizerType } from '../types/I18N.std.ts';
  import type { NavTabPanelProps } from './NavTabs.dom.tsx';
  import { WhatsNewLink } from './WhatsNewLink.dom.tsx';
  import type { SmartConversationViewProps } from '../state/smart/ConversationView.preload.tsx';
 +import classNames from 'classnames';
-+
- import { tw } from '../axo/tw.dom.tsx';
+ import { tw } from '@signalapp/axo/tw';
  
  export type ChatsTabProps = Readonly<{
    otherTabsUnreadCount: number;
@@ -41,7 +40,7 @@ index c678388..830e417 100644
    renderConversationView: (props: SmartConversationViewProps) => JSX.Element;
    renderLeftPane: (props: NavTabPanelProps) => JSX.Element;
    renderMiniPlayer: (options: { shouldFlow: boolean }) => JSX.Element;
-@@ -26,12 +30,14 @@ export type ChatsTabProps = Readonly<{
+@@ -26,12 +29,14 @@ export type ChatsTabProps = Readonly<{
  
  export function ChatsTab({
    otherTabsUnreadCount,
@@ -56,7 +55,7 @@ index c678388..830e417 100644
    renderConversationView,
    renderLeftPane,
    renderMiniPlayer,
-@@ -40,7 +46,10 @@ export function ChatsTab({
+@@ -40,7 +45,10 @@ export function ChatsTab({
  }: ChatsTabProps): JSX.Element {
    return (
      <>
@@ -68,7 +67,7 @@ index c678388..830e417 100644
          {renderLeftPane({
            otherTabsUnreadCount,
            collapsed: navTabsCollapsed,
-@@ -49,34 +58,42 @@ export function ChatsTab({
+@@ -49,34 +57,42 @@ export function ChatsTab({
            onToggleCollapse: onToggleNavTabsCollapse,
          })}
        </div>
@@ -110,7 +109,9 @@ index c678388..830e417 100644
 +              id={`conversation-${selectedConversationId}`}
 +            >
 +              {renderConversationView({ selectedConversationId })}
-+            </div>
+             </div>
+-          </div>
+-        )}
 +          ) : (
 +            <div className="Inbox__no-conversation-open">
 +              {renderMiniPlayer({ shouldFlow: false })}
@@ -130,27 +131,25 @@ index c678388..830e417 100644
 +              <div className={tw('absolute bottom-0 p-5 text-secondary')}>
 +                {i18n('icu:signalNonProfit')}
 +              </div>
-             </div>
--          </div>
--        )}
++            </div>
 +          )}
 +        </div>
        </div>
      </>
    );
 diff --git a/ts/models/conversations.preload.ts b/ts/models/conversations.preload.ts
-index 9b2893c..ca484aa 100644
+index 0c8a2b8..6070776 100644
 --- a/ts/models/conversations.preload.ts
 +++ b/ts/models/conversations.preload.ts
-@@ -289,6 +289,7 @@ import { maybeNotify } from '../messages/maybeNotify.preload.ts';
+@@ -288,6 +288,7 @@ import { maybeNotify } from '../messages/maybeNotify.preload.ts';
  import { missingCaseError } from '../util/missingCaseError.std.ts';
  import * as Message from '../types/Message2.dom.ts';
  import { itemStorage } from '../textsecure/Storage.dom.ts';
 +import { rememberTyping } from '../util/seenByTyping.dom.ts';
  import { isUsernameValid } from '../util/Username.std.ts';
- import type { Emoji } from '../axo/emoji.std.ts';
+ import type { Emoji } from '@signalapp/emoji';
  import { keyTransparency } from '../services/keyTransparency.preload.ts';
-@@ -6158,6 +6159,10 @@ export class ConversationModel {
+@@ -6212,6 +6213,10 @@ export class ConversationModel {
        return;
      }
  
@@ -294,7 +293,7 @@ index 54f89c5..45e0473 100644
        renderMiniPlayer={renderMiniPlayer}
 diff --git a/ts/state/smart/ConversationTabs.preload.tsx b/ts/state/smart/ConversationTabs.preload.tsx
 new file mode 100644
-index 0000000..7f79167
+index 0000000..8eb09d4
 --- /dev/null
 +++ b/ts/state/smart/ConversationTabs.preload.tsx
 @@ -0,0 +1,220 @@
@@ -306,8 +305,8 @@ index 0000000..7f79167
 +import { useSelector } from 'react-redux';
 +
 +import { Avatar, AvatarSize } from '../../components/Avatar.dom.tsx';
-+import { AxoIconButton } from '../../axo/AxoIconButton.dom.tsx';
-+import { tw } from '../../axo/tw.dom.tsx';
++import { AxoIconButton } from '@signalapp/axo/AxoIconButton';
++import { tw } from '@signalapp/axo/tw';
 +import { useHasAnyOverlay } from '../../hooks/useKeyboardShortcuts.dom.tsx';
 +import type { ConversationTabsAction } from '../../util/conversationTabs.std.ts';
 +import { applyConversationTabsAction } from '../../util/conversationTabs.std.ts';
@@ -520,7 +519,7 @@ index 0000000..7f79167
 +);
 diff --git a/ts/state/smart/SeenByAvatars.dom.tsx b/ts/state/smart/SeenByAvatars.dom.tsx
 new file mode 100644
-index 0000000..b8ea906
+index 0000000..76d336f
 --- /dev/null
 +++ b/ts/state/smart/SeenByAvatars.dom.tsx
 @@ -0,0 +1,94 @@
@@ -534,8 +533,8 @@ index 0000000..b8ea906
 +import { Tooltip } from 'radix-ui';
 +
 +import { Avatar, AvatarSize } from '../../components/Avatar.dom.tsx';
-+import { AxoTooltip } from '../../axo/AxoTooltip.dom.tsx';
-+import { tw } from '../../axo/tw.dom.tsx';
++import { AxoTooltip } from '@signalapp/axo/AxoTooltip';
++import { tw } from '@signalapp/axo/tw';
 +import type { StateType } from '../reducer.preload.ts';
 +import { getConversationSelector } from '../selectors/conversations.dom.ts';
 +import { getSeenByInSelectedGroup } from '../selectors/seenBy.dom.ts';
@@ -619,7 +618,7 @@ index 0000000..b8ea906
 +  );
 +});
 diff --git a/ts/state/smart/TimelineItem.preload.tsx b/ts/state/smart/TimelineItem.preload.tsx
-index a18569e..6fe4dfd 100644
+index 354325e..526e5ae 100644
 --- a/ts/state/smart/TimelineItem.preload.tsx
 +++ b/ts/state/smart/TimelineItem.preload.tsx
 @@ -29,6 +29,7 @@ import {
@@ -1159,10 +1158,10 @@ index 0000000..f428ca2
 +  }
 +});
 diff --git a/ts/types/StorageKeys.std.ts b/ts/types/StorageKeys.std.ts
-index 5ee4e22..80e0319 100644
+index 7a62fd4..4a4a457 100644
 --- a/ts/types/StorageKeys.std.ts
 +++ b/ts/types/StorageKeys.std.ts
-@@ -241,6 +241,11 @@ export type StorageAccessType = {
+@@ -244,6 +244,11 @@ export type StorageAccessType = {
      deleteSync?: never;
      ssre2?: never;
    };
@@ -1174,7 +1173,7 @@ index 5ee4e22..80e0319 100644
    releaseNotesNextFetchTime: number;
    releaseNotesVersionWatermark: string;
    releaseNotesPreviousManifestHash: string;
-@@ -489,6 +494,9 @@ export const STORAGE_KEYS_TO_PRESERVE_WHEN_PRIMARY = [
+@@ -492,6 +497,9 @@ export const STORAGE_KEYS_TO_PRESERVE_WHEN_PRIMARY = [
  ] as const satisfies ReadonlyArray<keyof StorageAccessType>;
  
  const STORAGE_KEYS_TO_REMOVE_AFTER_UNLINK = [

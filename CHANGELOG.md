@@ -4,7 +4,7 @@ Ce fichier résume **où en est le projet** : ce qui existe, ce qui a été fait
 
 **À tenir à jour** : à chaque release (étape de `PROTOCOLES.md`), et dès qu'un choix, un piège ou une incertitude apparaît, dans le même commit que le changement.
 
-Dernière mise à jour : 22/12/2026, version **0.6.0** (Signal Desktop 8.38.0, Molly 8.37.3-2).
+Dernière mise à jour : 22/12/2026, version **0.6.0** (Signal Desktop 8.39.3, Molly 8.37.3-2).
 
 ---
 
@@ -33,6 +33,7 @@ Au survol d'une photo : le nom de la personne. Au-delà de 12 photos sur un mess
 | 0.2.0 | 16/12/2026 | Mises à jour automatiques, testées avant bascule. Patch réduit (12 lignes dans le code existant de Signal). |
 | 0.3.0 | 16/12/2026 | Icône en bulle noire sur fond blanc (dessin et taille du Signal officiel), entrée « Signal vu par » dans le menu des applications. |
 | 0.4.0 | 16/12/2026 | Indicateurs de saisie : quelqu'un qui écrit est placé au dernier message reçu. `RECONSTRUIRE=1` pour refaire la version actuelle. Appli renommée « Signalz ». |
+| À sortir | 22/12/2026 | Passage à Signal Desktop 8.39.3. |
 | 0.6.0 | 22/12/2026 | Onglets de conversations sur PC et Android ; liste masquable sur PC. Règles communes rangées dans `regles/`. |
 | 0.5.0 | 21/12/2026 | Nom de la personne au survol de sa photo. Version Android (Molly 8.37.3-2), accordée au PC par des règles communes. Dépôt renommé `signalz`. Test de saisie rendu stable. |
 
@@ -79,6 +80,7 @@ Au survol d'une photo : le nom de la personne. Au-delà de 12 photos sur un mess
 - **Android, mémoire** : Molly demande 12 Go à Gradle, de quoi bloquer le PC. Limité dans `commun.sh` ; ne pas faire tourner l'émulateur pendant une compilation.
 - **Android, tests sur émulateur de Molly** : cassés à l'origine. `test-affichage.gradle` écarte ceux qui ne compilent pas, et le patch répare leur lanceur. Captures noires : protection d'écran active par défaut.
 - **Android, pastilles sans initiales** : le dessin des initiales ignore la position demandée ; déplacer le canevas.
+- **Signal 8.39 : composants `axo` déplacés dans le paquet `@signalapp/axo`** (`'@signalapp/axo/tw'` au lieu de `'../../axo/tw.dom.tsx'`). C'est ce qui faisait échouer la mise à jour automatique chaque nuit depuis le 18/12/2026 (`build:rolldown:prod`). Le lanceur `mocha-separator` est passé de `.mjs` à `.mts` : `tester.sh` lit maintenant son nom dans `package.json`.
 - **Test de saisie qui échouait parfois** : Signal rejette un message de saisie dont l'heure diffère de celle de l'enveloppe, même d'1 ms. Utiliser une seule valeur de `Date.now()`.
 
 ## 5. Incertitudes / à faire
@@ -89,4 +91,4 @@ Au survol d'une photo : le nom de la personne. Au-delà de 12 photos sur un mess
 - Une personne dont le dernier message vu n'est pas encore chargé n'apparaît qu'en remontant dans la discussion.
 - Android : testé dans un faux groupe sur émulateur, **pas encore avec un vrai compte ni sur un vrai téléphone**. Pas de lecture par TalkBack des photos.
 - Android : pas de mise à jour automatique ; recompiler au moins tous les 90 jours (voir `PROTOCOLES.md`).
-- Mise à jour PC vers 8.39.1 : échec de compilation dans la nuit du 18/12/2026 (`build:rolldown:prod`), cause à chercher.
+- Test des photos : l'étape de saisie a échoué une fois sur la 8.39.3 (22/12/2026), puis a réussi 7 fois de suite. Cause non trouvée ; si cela revient, une mise à jour nocturne peut échouer pour rien et sera retentée la nuit suivante.

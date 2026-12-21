@@ -28,7 +28,9 @@ SIGNALZ_RULES="$REGLES" NODE_ENV=test NODE_OPTIONS='--import=tsx' LANG=en-us tim
   --timeout 10000 --extension ts,tsx,js,mjs \
   --file "$preparation" ts/test-node/util/seenBy_test.node.ts ts/test-node/util/conversationTabs_test.node.ts
 pnpm run build:rolldown:prod
-LIBSIGNAL_TESTING=1 timeout 300 node scripts/mocha-separator.mjs \
+# Lui aussi change de nom (.mjs, puis .mts en 8.39)
+separateur="$(grep -o 'scripts/mocha-separator[^ ]*' package.json | head -1)"
+LIBSIGNAL_TESTING=1 timeout 300 node "$separateur" \
   --require ts/test-mock/setup-ci.node.ts -- ts/test-mock/messaging/seen_by_test.node.ts ts/test-mock/messaging/conversation_tabs_test.node.ts
 # La copie de travail n'est bonne que si la version Android suit
 [ "$dossier" != "$SOURCE" ] || "$RACINE/scripts/verifier-accord.sh"
