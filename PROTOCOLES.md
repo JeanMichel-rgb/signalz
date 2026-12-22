@@ -8,7 +8,7 @@ Marches à suivre pour travailler sur signalz.
 
 ## Raccourcis
 
-- **copush** : committer les changements en cours (avec `CHANGELOG.md` à jour si besoin) et pousser `main`. Aussi disponible en commande `/copush` (`.claude/commands/copush.md`).
+- **copush** : committer les changements en cours (avec `CHANGELOG.md` à jour si besoin) et pousser `main`. Aussi disponible en commande `/co` (`.claude/commands/co.md`).
 - **sors** : sortir une version (section « Sortir une version »).
 - **copor** : copush puis sors ; équivaut à « copush sors ».
 - **`/fonce <tâche>`** : mode autonome pour cette tâche. Claude pose d'abord un QCM pour s'aligner, puis avance seul en remettant en question ses propres choix. Il s'arrête sur un vrai choix, un moment crucial (push, suppression, `sudo`…) ou un problème, et finit par un journal des choix qu'il a faits.
@@ -77,9 +77,10 @@ Une fois par copie du dépôt : `git config core.hooksPath .githooks`.
 ## Android
 
 - **Préparer** : `scripts/installer-android.sh` (JDK dans `outils/`, SDK dans `~/Android/Sdk`, copie de Molly).
-- **Compiler** : `scripts/construire-android.sh` donne `versions/signalz.apk`, signé.
+- **Compiler** : `scripts/construire-android.sh` donne `versions/signalz.apk`, signé, avec un numéro interne plus grand que celui du dernier APK publié.
 - **Clé de signature** : `~/.config/signalz/` (clé et mot de passe), jamais dans le dépôt. **À sauvegarder hors du PC** : sans elle, il faut désinstaller l'appli et réassocier le téléphone.
-- **Installer** : activer le débogage USB sur le téléphone, le brancher, puis `scripts/deployer-android.sh`. Les données sont gardées.
+- **Mises à jour du téléphone** : une fois par jour, Signalz lit `index-v1.json` dans la dernière release, télécharge l'APK en Wi-Fi et affiche une notification pour l'installer. Réglage : Paramètres > Mises à jour de l'application. **Toute release doit contenir cet index** : toujours publier avec `scripts/publier.sh`.
+- **Installer à la main** (la première fois) : activer le débogage USB sur le téléphone, le brancher, puis `scripts/deployer-android.sh`. Les données sont gardées.
 - **Première fois** : dans Signalz sur le téléphone, choisir d'associer l'appli à un compte existant, puis scanner le code depuis Signal > Paramètres > Appareils associés. **Ne jamais y enregistrer le numéro** : cela déconnecterait le Signal officiel.
 - **Test de l'affichage** : `scripts/tester-affichage-android.sh [DOSSIER]` ouvre un faux groupe dans un émulateur jetable, sans compte, et copie des captures. À lancer après un changement d'affichage.
 - **Nouvelle version de Molly** : au moins tous les 90 jours, sinon l'appli expire. Changer `VERSION_MOLLY`, renommer `Molly/`, relancer `scripts/installer-android.sh` ; si le patch ne passe pas, l'appliquer avec `git apply --reject` et corriger. Puis accorder, compiler, installer.
@@ -90,6 +91,7 @@ Une fois par copie du dépôt : `git config core.hooksPath .githooks`.
 
 - Menu des applications : `scripts/ajouter-au-menu.sh`, une fois par machine, quand `versions/actuelle` existe (à relancer si l'icône change)
 - Vérifier tout de suite : `scripts/mettre-a-jour.sh`
+- **Android** : une seconde minuterie lance `scripts/mettre-a-jour-android.sh`. Si Molly a une nouvelle version stable, il reprend le patch de la dernière release (pas le travail en cours), compile, teste, signe et **publie** `vX.Y.Z-molly-A.B.C-D`. `ESSAI=1` : tout faire sauf publier. Journal : `versions/mise-a-jour-android.log`. La copie de travail `Molly/` ne change pas : la mettre à jour (section « Android ») avant la release suivante, `construire-android.sh` refuse sinon.
 - Journal : `versions/mise-a-jour.log` ; passages : `journalctl --user -u signal-vu-par-maj`
 
 **Si une notification annonce un échec** (Signal a trop changé) : l'ancienne version continue de marcher jusqu'à son expiration. Il y a 3 essais, puis attente de la version suivante. Pour adapter le patch :
@@ -102,12 +104,12 @@ Une fois par copie du dépôt : `git config core.hooksPath .githooks`.
 
 ## Sortir une version
 
-1. **Vérifier** que tout compile et que les tests passent.
+1. **Vérifier** : `scripts/tout-verifier.sh X.Y.Z` (affichage Android, tests Android, APK, tests PC ; arrêt au premier échec, journal `versions/verification.log`). Le script écrit son avancement dans `~/.claude/progres/signal-vu-par/verification`, affiché par la barre d'état ; supprimer ce fichier une fois le résultat annoncé, sinon « ✓ » reste. Toute autre tâche de fond écrit aussi le sien (règle et format : `~/.claude/CLAUDE.md`).
 2. **Committer** les changements en cours, avec `CHANGELOG.md` à jour.
 3. **Monter la version** en tête de `CHANGELOG.md` et dans son historique, puis un commit « Version X.Y.Z ».
 4. **Taguer et publier** :
    ```bash
-   git tag vX.Y.Z && git push && git push --tags
-   gh release create vX.Y.Z --generate-notes "versions/signalz.apk#signalz-X.Y.Z.apk"
+   git tag vX.Y.Z && git push && git push origin vX.Y.Z
+   scripts/publier.sh vX.Y.Z --generate-notes
    ```
-   Avant, `scripts/construire-android.sh` si `Molly/` a changé depuis le dernier APK. La version PC n'est pas jointe : elle se compile sur le PC (`scripts/installer.sh`).
+   L'APK doit venir de l'étape 1 ou de `scripts/construire-android.sh` : chaque APK publié a son propre numéro interne. `publier.sh` joint l'APK et l'index des mises à jour. La version PC n'est pas jointe : elle se compile sur le PC (`scripts/installer.sh`).

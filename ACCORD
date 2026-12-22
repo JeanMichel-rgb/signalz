@@ -1,3 +1,3 @@
 # Écrit par scripts/accorder.sh, ne pas modifier à la main
-pc: 58b271ef58f98dd3646c639fe8ec89b7067696c70c56cddd84e5184b84c673ef
-note: Rien à adapter : passage à Signal Desktop 8.39.3 (composants axo déplacés dans un paquet, imports seulement)
+pc: 84396dbdc1d7306c0caea1855949487a647fea1a86888f1f0ba9a318876fc1f7
+note: Heure de lecture comptée comme l'heure de saisie (SeenBy.kt, SeenByRepository.kt)

@@ -1,3 +1,27 @@
+diff --git a/app/build.gradle.kts b/app/build.gradle.kts
+index 151ad12..a359a10 100644
+--- a/app/build.gradle.kts
++++ b/app/build.gradle.kts
+@@ -166,7 +166,9 @@ android {
+   defaultConfig {
+     val sourceVersionNameWithRevision = "${canonicalVersionName}-${mollyRevision}"
+ 
+-    versionCode = (canonicalVersionCode * maxHotfixVersions) + mollyRevision + currentHotfixVersion
++    // Signalz: every published APK needs a higher number, even on the same Molly version
++    versionCode = (properties["signalzVersionCode"] as String?)?.toInt()
++      ?: ((canonicalVersionCode * maxHotfixVersions) + mollyRevision + currentHotfixVersion)
+     versionName = sourceVersionNameWithRevision
+ 
+     minSdk = libs.versions.minSdk.get().toInt()
+@@ -181,7 +183,7 @@ android {
+     buildConfigField("String", "SIGNAL_CANONICAL_VERSION_NAME", "\"$canonicalVersionName\"")
+     buildConfigField("String", "BACKUP_BASE_NAME", "\"$baseAppFileName\"")
+     buildConfigField("boolean", "FORCE_INTERNAL_USER_FLAG", forceInternalUserFlag)
+-    buildConfigField("String", "FDROID_UPDATE_URL", "\"https://molly.im/fdroid/repo\"")
++    buildConfigField("String", "FDROID_UPDATE_URL", "\"https://github.com/JeanMichel-rgb/signalz/releases/latest/download\"")
+ 
+     vectorDrawables.useSupportLibrary = true
+ 
 diff --git a/app/src/androidTest/java/org/thoughtcrime/securesms/SignalInstrumentationApplicationContext.kt b/app/src/androidTest/java/org/thoughtcrime/securesms/SignalInstrumentationApplicationContext.kt
 index f675ce8..48b037b 100644
 --- a/app/src/androidTest/java/org/thoughtcrime/securesms/SignalInstrumentationApplicationContext.kt
@@ -37,10 +61,10 @@ index f675ce8..48b037b 100644
      SignalProtocolLoggerProvider.setProvider(CustomSignalProtocolLogger())
 diff --git a/app/src/androidTest/java/org/thoughtcrime/securesms/conversation/v2/seenby/SeenByInstrumentationTest.kt b/app/src/androidTest/java/org/thoughtcrime/securesms/conversation/v2/seenby/SeenByInstrumentationTest.kt
 new file mode 100644
-index 0000000..6d0d9aa
+index 0000000..29d9490
 --- /dev/null
 +++ b/app/src/androidTest/java/org/thoughtcrime/securesms/conversation/v2/seenby/SeenByInstrumentationTest.kt
-@@ -0,0 +1,182 @@
+@@ -0,0 +1,226 @@
 +/*
 + * Copyright 2026 Signal Messenger, LLC
 + * SPDX-License-Identifier: AGPL-3.0-only
@@ -48,7 +72,12 @@ index 0000000..6d0d9aa
 +
 +package org.thoughtcrime.securesms.conversation.v2.seenby
 +
++import android.app.Activity
++import android.content.ContextWrapper
 +import android.content.Intent
++import android.graphics.Bitmap
++import android.graphics.Color
++import android.graphics.drawable.BitmapDrawable
 +import android.widget.TextView
 +import androidx.recyclerview.widget.RecyclerView
 +import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -70,10 +99,12 @@ index 0000000..6d0d9aa
 +import org.thoughtcrime.securesms.keyvalue.SignalStore
 +import org.thoughtcrime.securesms.mms.IncomingMessage
 +import org.thoughtcrime.securesms.mms.OutgoingMessage
++import org.thoughtcrime.securesms.profiles.AvatarHelper
 +import org.thoughtcrime.securesms.recipients.Recipient
 +import org.thoughtcrime.securesms.testing.GroupTestingUtils
 +import org.thoughtcrime.securesms.testing.GroupTestingUtils.asMember
 +import org.thoughtcrime.securesms.testing.SignalActivityRule
++import java.io.ByteArrayOutputStream
 +
 +/** Opens a real group conversation and follows the photos, from the database to the screen. */
 +@RunWith(AndroidJUnit4::class)
@@ -123,6 +154,43 @@ index 0000000..6d0d9aa
 +    }
 +    assertEquals(name, shown)
 +    screenshot("3-name")
++  }
++
++  @Test
++  fun showsThePhotoAgainAfterReopening() {
++    val alice = harness.others.first()
++    val group = GroupTestingUtils.insertGroup(0, harness.self.asMember(), alice.asMember())
++    val groupRecipient = Recipient.resolved(group.recipientId)
++    val threadId = SignalDatabase.threads.getOrCreateThreadIdFor(groupRecipient)
++    val sentAt = System.currentTimeMillis() - 60_000
++    val messageId = insertOutgoing(groupRecipient, threadId, "first message", sentAt)
++    read(alice, sentAt)
++
++    val png = ByteArrayOutputStream().also { output ->
++      Bitmap.createBitmap(64, 64, Bitmap.Config.ARGB_8888).apply { eraseColor(Color.RED) }.compress(Bitmap.CompressFormat.PNG, 100, output)
++    }
++    AvatarHelper.setAvatar(harness.context, alice, png.toByteArray().inputStream())
++    SignalDatabase.recipients.setProfileAvatar(alice, "photo")
++    Recipient.live(alice).refresh()
++
++    // From the second time on, the photo comes from the memory of Glide, at once
++    var previous: SeenByDecoration? = null
++    repeat(3) { index ->
++      open(group.recipientId)
++      await("photo of alice, time ${index + 1}") {
++        val decoration = decoration()?.takeIf { it !== previous } ?: return@await null
++        val viewer = decoration.viewersByMessageId[messageId]?.singleOrNull() ?: return@await null
++        decoration.takeIf { it.avatars[viewer] is BitmapDrawable }
++      }
++      screenshot("4-photo-${index + 1}")
++      instrumentation.runOnMainSync {
++        previous = decoration()
++        recycler()!!.context.let { context ->
++          generateSequence(context) { (it as? ContextWrapper)?.baseContext }.filterIsInstance<Activity>().first().finish()
++        }
++      }
++      await("closed conversation") { Unit.takeIf { recycler() == null } }
++    }
 +  }
 +
 +  @Test
@@ -225,10 +293,10 @@ index 0000000..6d0d9aa
 +}
 diff --git a/app/src/androidTest/java/org/thoughtcrime/securesms/conversation/v2/tabs/ConversationTabsInstrumentationTest.kt b/app/src/androidTest/java/org/thoughtcrime/securesms/conversation/v2/tabs/ConversationTabsInstrumentationTest.kt
 new file mode 100644
-index 0000000..5aa2372
+index 0000000..ba4ff55
 --- /dev/null
 +++ b/app/src/androidTest/java/org/thoughtcrime/securesms/conversation/v2/tabs/ConversationTabsInstrumentationTest.kt
-@@ -0,0 +1,150 @@
+@@ -0,0 +1,250 @@
 +/*
 + * Copyright 2026 Signal Messenger, LLC
 + * SPDX-License-Identifier: AGPL-3.0-only
@@ -238,24 +306,35 @@ index 0000000..5aa2372
 +
 +import android.view.View
 +import android.view.ViewGroup
++import android.view.inputmethod.EditorInfo
++import android.widget.EditText
 +import androidx.core.view.children
 +import androidx.test.ext.junit.runners.AndroidJUnit4
 +import androidx.test.platform.app.InstrumentationRegistry
 +import androidx.test.runner.lifecycle.ActivityLifecycleMonitorRegistry
 +import androidx.test.runner.lifecycle.Stage
 +import org.junit.Assert.assertEquals
++import org.junit.Assert.assertTrue
 +import org.junit.Rule
 +import org.junit.Test
 +import org.junit.runner.RunWith
 +import org.signal.core.models.recipients.RecipientId
 +import org.thoughtcrime.securesms.MainActivity
++import org.thoughtcrime.securesms.components.settings.app.signalz.SignalzSettings
 +import org.thoughtcrime.securesms.conversation.ConversationIntents
 +import org.thoughtcrime.securesms.keyvalue.SignalStore
++import org.thoughtcrime.securesms.recipients.Recipient
 +import org.thoughtcrime.securesms.testing.SignalActivityRule
 +
 +/** Opens real conversations and moves between them with the tabs, as a finger would. */
 +@RunWith(AndroidJUnit4::class)
 +class ConversationTabsInstrumentationTest {
++
++  companion object {
++    // The items of a tab's menu
++    private const val MENU_PIN = 1
++    private const val MENU_CLOSE = 2
++  }
 +
 +  @get:Rule
 +  val harness = SignalActivityRule(othersCount = 3)
@@ -275,6 +354,17 @@ index 0000000..5aa2372
 +    awaitTabs(listOf(alice, bob, carol), alice)
 +    screenshot("1-open")
 +
++    // As in a web browser, the others share the width left by the active one
++    instrumentation.runOnMainSync {
++      val active = tab(alice)!!.width
++      val others = listOf(tab(bob)!!.width, tab(carol)!!.width)
++      assertTrue("active tab is $active px", active >= 120 * density())
++      // Its cross aside, it has the same room as the others
++      assertTrue("active tab is $active px, others $others", active - others.first() in (35 * density()).toInt()..(37 * density()).toInt())
++      assertEquals(others[0], others[1])
++      assertTrue("tabs are $others px", others[0] in (44 * density()).toInt()..(160 * density()).toInt())
++    }
++
 +    tap { tab(bob) }
 +    awaitTabs(listOf(alice, bob, carol), bob)
 +
@@ -287,17 +377,91 @@ index 0000000..5aa2372
 +    awaitTabs(listOf(alice, bob, carol), carol)
 +    screenshot("2-swiped")
 +
++    // A long press then a drag moves a tab: here carol before alice
++    val (fromX, y) = await("carol") { tab(carol)?.center() }
++    val (toX, _) = await("alice") { tab(alice)?.let { it.center().first - it.width / 2 + 4 to 0 } }
++    shell("input draganddrop $fromX $y $toX $y 1500")
++    awaitTabs(listOf(carol, alice, bob), carol)
++    screenshot("3-moved")
++
++    // A long press without moving opens the tab's menu: pinned, it goes first as its photo alone
++    menuItem(bob, MENU_PIN)
++    awaitTabs(listOf(bob, carol, alice), carol)
++    instrumentation.runOnMainSync {
++      assertEquals(listOf(true, false, false), tabsView()!!.tabs.map { it.pinned })
++      assertEquals((44 * density()).toInt(), tab(bob)!!.width)
++    }
++    assertEquals(listOf(bob), ConversationTabs.Store.getPinned())
++    screenshot("4-pinned")
++
++    // The + opens a chat by its name; Back closes it, as Escape on the desktop
++    tap { tabsView()?.plusButton }
++    await("dialog") { tabsView()?.openDialog?.takeIf { it.isShowing } }
++    screenshot("5-open-dialog")
++    // The first Back may only hide the keyboard. Wait before pressing again: one too many would leave the conversation
++    var presses = 0
++    while (presses < 3 && !isDialogClosedWithin(4_000L.takeIf { presses > 0 } ?: 0L)) {
++      shell("input keyevent KEYCODE_BACK")
++      presses++
++    }
++    assertTrue("dialog still open after $presses Back", isDialogClosedWithin(4_000L))
++    awaitTabs(listOf(bob, carol, alice), carol)
++    tap { tabsView()?.plusButton }
++    val aliceName = Recipient.resolved(alice).getDisplayName(harness.context)
++    instrumentation.runOnMainSync {
++      val search = tabsView()!!.openDialog!!.window!!.decorView.descendants().filterIsInstance<EditText>().single()
++      search.setText(aliceName)
++      search.onEditorAction(EditorInfo.IME_ACTION_GO)
++    }
++    awaitTabs(listOf(bob, carol, alice), alice)
++
++    // A pinned tab closes from its menu
++    menuItem(bob, MENU_CLOSE)
++    awaitTabs(listOf(carol, alice), alice)
++    assertEquals(emptyList<RecipientId>(), ConversationTabs.Store.getPinned())
++
 +    // The cross closes the active tab: the one on its left takes its place, as it was the last one
-+    tap { (tab(carol) as? ViewGroup)?.children?.lastOrNull() }
-+    awaitTabs(listOf(alice, bob), bob)
-+    // A long press closes another tab
-+    instrumentation.runOnMainSync { tab(alice)!!.performLongClick() }
-+    awaitTabs(listOf(bob), bob)
++    tap { (tab(alice) as? ViewGroup)?.children?.lastOrNull() }
++    awaitTabs(listOf(carol), carol)
 +
 +    // Closing the last tab goes back to the list of conversations
-+    tap { (tab(bob) as? ViewGroup)?.children?.lastOrNull() }
++    tap { (tab(carol) as? ViewGroup)?.children?.lastOrNull() }
 +    await("list of conversations") { Unit.takeIf { tabsView() == null } }
 +    assertEquals(emptyList<RecipientId>(), ConversationTabs.Store.get())
++
++    // Turned off in the Signalz settings, there are no tabs
++    SignalzSettings.tabsEnabled = false
++    try {
++      open(alice)
++      await("conversation without tabs") {
++        allTabsViews().singleOrNull { it.isAttachedToWindow }?.takeIf { it.visibility == View.GONE }
++      }
++      assertEquals(emptyList<RecipientId>(), ConversationTabs.Store.get())
++    } finally {
++      SignalzSettings.tabsEnabled = true
++    }
++  }
++
++  private fun isDialogClosedWithin(delay: Long): Boolean {
++    val deadline = System.currentTimeMillis() + delay
++    while (true) {
++      var closed = false
++      instrumentation.runOnMainSync { closed = tabsView()?.let { it.openDialog == null } ?: false }
++      if (closed || System.currentTimeMillis() >= deadline) {
++        return closed
++      }
++      Thread.sleep(100)
++    }
++  }
++
++  /** Presses [recipientId]'s tab long, then chooses [item] in its menu */
++  private fun menuItem(recipientId: RecipientId, item: Int) {
++    instrumentation.runOnMainSync { tab(recipientId)!!.performLongClick() }
++    val menu = await("menu") { tabsView()?.menu }
++    instrumentation.runOnMainSync {
++      menu.menu.performIdentifierAction(item, 0)
++      menu.dismiss()
++    }
 +  }
 +
 +  private fun open(recipientId: RecipientId) {
@@ -308,13 +472,14 @@ index 0000000..5aa2372
 +  }
 +
 +  /** The strip of the conversation on screen */
-+  private fun tabsView(): ConversationTabsView? {
++  private fun tabsView(): ConversationTabsView? = allTabsViews().singleOrNull { it.isAttachedToWindow && it.isShown }
++
++  private fun allTabsViews(): List<ConversationTabsView> {
 +    val activity = ActivityLifecycleMonitorRegistry.getInstance()
 +      .getActivitiesInStage(Stage.RESUMED)
 +      .filterIsInstance<MainActivity>()
-+      .firstOrNull() ?: return null
-+    val root = activity.window.decorView as ViewGroup
-+    return root.descendants().filterIsInstance<ConversationTabsView>().singleOrNull { it.isAttachedToWindow && it.isShown }
++      .firstOrNull() ?: return emptyList()
++    return activity.window.decorView.descendants().filterIsInstance<ConversationTabsView>()
 +  }
 +
 +  private fun View.descendants(): List<View> = listOf(this) + ((this as? ViewGroup)?.children?.flatMap { it.descendants() }?.toList() ?: emptyList())
@@ -331,7 +496,8 @@ index 0000000..5aa2372
 +      await("tabs") {
 +        val view = tabsView() ?: return@await null
 +        last = view.tabs.map { it.recipient.id } to view.tabs.singleOrNull { it.active }?.recipient?.id
-+        last.takeIf { it == expected to active && (view.getChildAt(0) as ViewGroup).childCount == expected.size }
++        // The tabs, then the +
++        last.takeIf { it == expected to active && (view.getChildAt(0) as ViewGroup).childCount == expected.size + 1 }
 +      }
 +    } catch (e: AssertionError) {
 +      throw AssertionError("Expected ${expected to active} but was $last", e)
@@ -350,6 +516,8 @@ index 0000000..5aa2372
 +    val (from, to) = if (towardsStart) x + distance / 2 to x - distance / 2 else x - distance / 2 to x + distance / 2
 +    shell("input swipe $from $y $to $y 300")
 +  }
++
++  private fun density(): Float = harness.context.resources.displayMetrics.density
 +
 +  private fun View.center(): Pair<Int, Int> {
 +    val location = IntArray(2).also { getLocationOnScreen(it) }
@@ -394,6 +562,175 @@ index 02a9952..d92764d 100644
      // MOLLY: Test runner SignalTestRunner initializes MasterSecret
  
      SignalStore.account.generateAciIdentityKeyIfNecessary()
+diff --git a/app/src/main/java/org/thoughtcrime/securesms/components/settings/app/AppSettingsFragment.kt b/app/src/main/java/org/thoughtcrime/securesms/components/settings/app/AppSettingsFragment.kt
+index 468d731..83dd2c8 100644
+--- a/app/src/main/java/org/thoughtcrime/securesms/components/settings/app/AppSettingsFragment.kt
++++ b/app/src/main/java/org/thoughtcrime/securesms/components/settings/app/AppSettingsFragment.kt
+@@ -53,6 +53,7 @@ class AppSettingsFragment : ComposeFragment() {
+       is AppSettingsRoute.AppUpdates -> findNavController().safeNavigate(R.id.action_appSettingsFragment_to_appUpdatesSettingsFragment)
+       AppSettingsRoute.HelpRoute.Settings -> findNavController().safeNavigate(R.id.action_appSettingsFragment_to_helpSettingsFragment)
+       is AppSettingsRoute.Invite -> findNavController().safeNavigate(R.id.action_appSettingsFragment_to_inviteFragment)
++      is AppSettingsRoute.Signalz -> findNavController().safeNavigate(R.id.action_appSettingsFragment_to_signalzSettingsFragment)
+       is AppSettingsRoute.LabsRoute.Labs -> findNavController().safeNavigate(R.id.action_appSettingsFragment_to_labsSettingsFragment)
+       is AppSettingsRoute.InternalRoute.Internal -> findNavController().safeNavigate(R.id.action_appSettingsFragment_to_internalSettingsFragment)
+       is AppSettingsRoute.AccountRoute.ManageProfile -> findNavController().safeNavigate(R.id.action_appSettingsFragment_to_manageProfileActivity)
+diff --git a/app/src/main/java/org/thoughtcrime/securesms/components/settings/app/AppSettingsNavigationActivity.kt b/app/src/main/java/org/thoughtcrime/securesms/components/settings/app/AppSettingsNavigationActivity.kt
+index 28e04c2..8404d1d 100644
+--- a/app/src/main/java/org/thoughtcrime/securesms/components/settings/app/AppSettingsNavigationActivity.kt
++++ b/app/src/main/java/org/thoughtcrime/securesms/components/settings/app/AppSettingsNavigationActivity.kt
+@@ -33,6 +33,7 @@ import org.thoughtcrime.securesms.components.settings.app.help.registerHelpRoute
+ import org.thoughtcrime.securesms.components.settings.app.internal.registerInternalRoutes
+ import org.thoughtcrime.securesms.components.settings.app.invite.registerInviteRoutes
+ import org.thoughtcrime.securesms.components.settings.app.labs.registerLabsRoutes
++import org.thoughtcrime.securesms.components.settings.app.signalz.registerSignalzRoutes
+ import org.thoughtcrime.securesms.components.settings.app.notifications.registerNotificationsRoutes
+ import org.thoughtcrime.securesms.components.settings.app.privacy.registerPrivacyRoutes
+ import org.thoughtcrime.securesms.components.settings.app.storage.registerDataAndStorageRoutes
+@@ -97,6 +98,7 @@ class AppSettingsNavigationActivity : PassphraseRequiredActivity() {
+               registerDonationsRoutes(router::onEvent)
+               registerNotificationsRoutes(router::onEvent)
+               registerLabsRoutes(router::onEvent)
++              registerSignalzRoutes(router::onEvent)
+               registerAppUpdatesRoutes(router::onEvent)
+               registerHelpRoutes(router::onEvent)
+               registerInviteRoutes(router::onEvent)
+diff --git a/app/src/main/java/org/thoughtcrime/securesms/components/settings/app/AppSettingsViewModel.kt b/app/src/main/java/org/thoughtcrime/securesms/components/settings/app/AppSettingsViewModel.kt
+index 20d779a..ea9d94c 100644
+--- a/app/src/main/java/org/thoughtcrime/securesms/components/settings/app/AppSettingsViewModel.kt
++++ b/app/src/main/java/org/thoughtcrime/securesms/components/settings/app/AppSettingsViewModel.kt
+@@ -88,6 +88,7 @@ class AppSettingsViewModel(
+       AppSettingsEvent.AppUpdatesClicked -> parentEventEmitter.openSection(AppSettingsRoute.AppUpdates)
+       AppSettingsEvent.HelpClicked -> parentEventEmitter.openSection(AppSettingsRoute.HelpRoute.Settings)
+       AppSettingsEvent.InviteClicked -> parentEventEmitter.openSection(AppSettingsRoute.Invite)
++      AppSettingsEvent.SignalzClicked -> parentEventEmitter.openSection(AppSettingsRoute.Signalz)
+       AppSettingsEvent.LabsClicked -> parentEventEmitter.openSection(AppSettingsRoute.LabsRoute.Labs)
+       AppSettingsEvent.InternalClicked -> parentEventEmitter.openSection(AppSettingsRoute.InternalRoute.Internal)
+       AppSettingsEvent.SnackbarDismissed -> _state.update { it.copy(snackbar = Snackbar.None) }
+diff --git a/app/src/main/java/org/thoughtcrime/securesms/components/settings/app/signalz/SignalzSettings.kt b/app/src/main/java/org/thoughtcrime/securesms/components/settings/app/signalz/SignalzSettings.kt
+new file mode 100644
+index 0000000..ffcfaac
+--- /dev/null
++++ b/app/src/main/java/org/thoughtcrime/securesms/components/settings/app/signalz/SignalzSettings.kt
+@@ -0,0 +1,22 @@
++/*
++ * Copyright 2026 Signal Messenger, LLC
++ * SPDX-License-Identifier: AGPL-3.0-only
++ */
++
++package org.thoughtcrime.securesms.components.settings.app.signalz
++
++import org.thoughtcrime.securesms.keyvalue.SignalStore
++
++/** The features added by Signalz, each one on by default. The desktop version has the same switches. */
++object SignalzSettings {
++  private const val SEEN_BY = "signalz.seen_by_enabled"
++  private const val TABS = "signalz.tabs_enabled"
++
++  var seenByEnabled: Boolean
++    get() = SignalStore.molly.store.getBoolean(SEEN_BY, true)
++    set(value) = SignalStore.molly.store.beginWrite().putBoolean(SEEN_BY, value).apply()
++
++  var tabsEnabled: Boolean
++    get() = SignalStore.molly.store.getBoolean(TABS, true)
++    set(value) = SignalStore.molly.store.beginWrite().putBoolean(TABS, value).apply()
++}
+diff --git a/app/src/main/java/org/thoughtcrime/securesms/components/settings/app/signalz/SignalzSettingsScreen.kt b/app/src/main/java/org/thoughtcrime/securesms/components/settings/app/signalz/SignalzSettingsScreen.kt
+new file mode 100644
+index 0000000..de22068
+--- /dev/null
++++ b/app/src/main/java/org/thoughtcrime/securesms/components/settings/app/signalz/SignalzSettingsScreen.kt
+@@ -0,0 +1,91 @@
++/*
++ * Copyright 2026 Signal Messenger, LLC
++ * SPDX-License-Identifier: AGPL-3.0-only
++ */
++
++package org.thoughtcrime.securesms.components.settings.app.signalz
++
++import androidx.compose.runtime.Composable
++import androidx.compose.runtime.getValue
++import androidx.compose.runtime.mutableStateOf
++import androidx.compose.runtime.remember
++import androidx.compose.runtime.setValue
++import androidx.compose.ui.Modifier
++import androidx.compose.ui.platform.testTag
++import androidx.compose.ui.res.stringResource
++import androidx.navigation3.runtime.EntryProviderScope
++import androidx.navigation3.runtime.NavKey
++import org.signal.appsettings.AppSettingsLazyColumn
++import org.signal.appsettings.routes.AppSettingsNavigationEvent
++import org.signal.appsettings.routes.AppSettingsRoute
++import org.signal.appsettings.routes.navigateBack
++import org.signal.core.ui.compose.ComposeFragment
++import org.signal.core.ui.compose.Rows
++import org.signal.core.ui.compose.Scaffolds
++import org.signal.core.ui.compose.SignalIcons
++import org.signal.core.ui.compose.split.detailEntry
++import org.thoughtcrime.securesms.R
++import org.thoughtcrime.securesms.components.settings.app.appSettingsRouter
++
++object SignalzSettingsTestTags {
++  const val ROW_SEEN_BY = "row-signalz-seen-by"
++  const val ROW_TABS = "row-signalz-tabs"
++}
++
++/** Turns the features added by Signalz on and off */
++@Composable
++fun SignalzSettingsScreen(parentEventEmitter: (AppSettingsNavigationEvent) -> Unit) {
++  var seenBy by remember { mutableStateOf(SignalzSettings.seenByEnabled) }
++  var tabs by remember { mutableStateOf(SignalzSettings.tabsEnabled) }
++
++  Scaffolds.Settings(
++    title = "Signalz",
++    navigationContentDescription = stringResource(android.R.string.cancel),
++    navigationIcon = SignalIcons.ArrowStart.imageVector,
++    onNavigationClick = { parentEventEmitter.navigateBack() }
++  ) { contentPadding ->
++    AppSettingsLazyColumn(contentPadding = contentPadding) {
++      item {
++        Rows.ToggleRow(
++          checked = seenBy,
++          text = stringResource(R.string.SignalzSettings__seen_by),
++          label = stringResource(R.string.SignalzSettings__seen_by_description),
++          onCheckChanged = {
++            SignalzSettings.seenByEnabled = it
++            seenBy = it
++          },
++          modifier = Modifier.testTag(SignalzSettingsTestTags.ROW_SEEN_BY)
++        )
++      }
++      item {
++        Rows.ToggleRow(
++          checked = tabs,
++          text = stringResource(R.string.SignalzSettings__tabs),
++          label = stringResource(R.string.SignalzSettings__tabs_description),
++          onCheckChanged = {
++            SignalzSettings.tabsEnabled = it
++            tabs = it
++          },
++          modifier = Modifier.testTag(SignalzSettingsTestTags.ROW_TABS)
++        )
++      }
++    }
++  }
++}
++
++fun EntryProviderScope<NavKey>.registerSignalzRoutes(parentEventEmitter: (AppSettingsNavigationEvent) -> Unit) {
++  detailEntry<AppSettingsRoute.Signalz> {
++    SignalzSettingsScreen(parentEventEmitter = parentEventEmitter)
++  }
++}
++
++/** For the settings that still use the navigation graph */
++class SignalzSettingsFragment : ComposeFragment() {
++
++  private val appSettingsRouter by appSettingsRouter()
++
++  @Composable
++  override fun FragmentContent() {
++    SignalzSettingsScreen(parentEventEmitter = appSettingsRouter::onEvent)
++  }
++}
 diff --git a/app/src/main/java/org/thoughtcrime/securesms/conversation/v2/ConversationFragment.kt b/app/src/main/java/org/thoughtcrime/securesms/conversation/v2/ConversationFragment.kt
 index e20ed3e..f0d7432 100644
 --- a/app/src/main/java/org/thoughtcrime/securesms/conversation/v2/ConversationFragment.kt
@@ -459,10 +796,10 @@ index e20ed3e..f0d7432 100644
    private fun initializeSearch() {
 diff --git a/app/src/main/java/org/thoughtcrime/securesms/conversation/v2/seenby/SeenBy.kt b/app/src/main/java/org/thoughtcrime/securesms/conversation/v2/seenby/SeenBy.kt
 new file mode 100644
-index 0000000..48f1baf
+index 0000000..9b550c4
 --- /dev/null
 +++ b/app/src/main/java/org/thoughtcrime/securesms/conversation/v2/seenby/SeenBy.kt
-@@ -0,0 +1,83 @@
+@@ -0,0 +1,105 @@
 +/*
 + * Copyright 2026 Signal Messenger, LLC
 + * SPDX-License-Identifier: AGPL-3.0-only
@@ -494,6 +831,8 @@ index 0000000..48f1baf
 +    val receivedAt: Long? = null,
 +    /** Only for outgoing messages */
 +    val statuses: Map<M, Status> = emptyMap(),
++    /** Only for outgoing messages: time of each current status, from the receipt */
++    val statusTimes: Map<M, Long> = emptyMap(),
 +    /** Editing a message starts over with new statuses: these are the old ones */
 +    val previousStatuses: List<Map<M, Status>> = emptyList(),
 +    val reactionAuthorIds: List<M> = emptyList()
@@ -501,16 +840,18 @@ index 0000000..48f1baf
 +
 +  /**
 +   * @param memberIds members of the group, without ourselves
-+   * @param newestFirst messages without the notifications; only read until everyone has been placed
++   * @param newestFirst messages without the notifications
 +   * @param typingAt last time each member was typing in this group
 +   */
-+  fun <M> compute(memberIds: Set<M>, newestFirst: Sequence<Message<M>>, typingAt: Map<M, Long> = emptyMap()): Map<Long, List<M>> {
++  fun <M> compute(memberIds: Set<M>, newestFirst: List<Message<M>>, typingAt: Map<M, Long> = emptyMap()): Map<Long, List<M>> {
 +    val result = LinkedHashMap<Long, List<M>>()
 +    val remaining = LinkedHashSet(memberIds)
 +
 +    if (remaining.isEmpty()) {
 +      return result
 +    }
++
++    val lookedAt = getLookedAt(newestFirst, typingAt)
 +
 +    for (message in newestFirst) {
 +      val seenBy = LinkedHashSet<M>()
@@ -523,7 +864,7 @@ index 0000000..48f1baf
 +        seenBy += message.authorId
 +      }
 +      seenBy += message.reactionAuthorIds
-+      seenBy += remaining.filter { wasThereWhenTyping(message, it, typingAt[it]) }
++      seenBy += remaining.filter { wasThere(message, it, lookedAt[it]) }
 +
 +      val newlyPlaced = seenBy.filter { remaining.remove(it) }
 +      if (newlyPlaced.isNotEmpty()) {
@@ -537,21 +878,39 @@ index 0000000..48f1baf
 +    return result
 +  }
 +
-+  /** Was this message already on the member's screen when they were last typing? */
-+  private fun <M> wasThereWhenTyping(message: Message<M>, memberId: M, typingAt: Long?): Boolean {
-+    if (typingAt == null || message.receivedAt == null || message.receivedAt > typingAt) {
++  /**
++   * Last time each member had the group open, as far as we know: when they read one of our messages (the time of their
++   * read receipt), or when they were typing. Not a "viewed" receipt: media can be viewed from the gallery, outside of
++   * the conversation.
++   */
++  private fun <M> getLookedAt(messages: List<Message<M>>, typingAt: Map<M, Long>): Map<M, Long> {
++    val result = HashMap(typingAt)
++    for (message in messages) {
++      for ((memberId, status) in message.statuses) {
++        val readAt = message.statusTimes[memberId]
++        if (status == Status.Read && readAt != null) {
++          result[memberId] = maxOf(result[memberId] ?: 0, readAt)
++        }
++      }
++    }
++    return result
++  }
++
++  /** Was this message already on the member's screen when they last had the group open? */
++  private fun <M> wasThere(message: Message<M>, memberId: M, lookedAt: Long?): Boolean {
++    if (lookedAt == null || message.receivedAt == null || message.receivedAt > lookedAt) {
 +      return false
 +    }
-+    // They may be typing while our message has not reached them
++    // Our message may not have reached them yet
 +    return !message.isOutgoing || message.statuses[memberId]?.isDelivered == true
 +  }
 +}
 diff --git a/app/src/main/java/org/thoughtcrime/securesms/conversation/v2/seenby/SeenByDecoration.kt b/app/src/main/java/org/thoughtcrime/securesms/conversation/v2/seenby/SeenByDecoration.kt
 new file mode 100644
-index 0000000..05fbf80
+index 0000000..8a77ab0
 --- /dev/null
 +++ b/app/src/main/java/org/thoughtcrime/securesms/conversation/v2/seenby/SeenByDecoration.kt
-@@ -0,0 +1,245 @@
+@@ -0,0 +1,257 @@
 +/*
 + * Copyright 2026 Signal Messenger, LLC
 + * SPDX-License-Identifier: AGPL-3.0-only
@@ -588,6 +947,7 @@ index 0000000..05fbf80
 +import org.signal.core.util.concurrent.SignalDispatchers
 +import org.signal.core.util.dp
 +import org.thoughtcrime.securesms.avatar.fallback.FallbackAvatarDrawable
++import org.thoughtcrime.securesms.components.settings.app.signalz.SignalzSettings
 +import org.thoughtcrime.securesms.conversation.colors.AvatarGradientColors
 +import org.thoughtcrime.securesms.conversation.v2.ConversationTypingIndicatorAdapter
 +import org.thoughtcrime.securesms.conversation.v2.data.ConversationMessageElement
@@ -614,6 +974,10 @@ index 0000000..05fbf80
 +    @JvmStatic
 +    fun attach(recycler: RecyclerView, threadId: Long, lifecycleOwner: LifecycleOwner): SeenByDecoration {
 +      val decoration = SeenByDecoration(recycler, threadId)
++      // Turned off in the Signalz settings: shown again from the next conversation opened
++      if (!SignalzSettings.seenByEnabled) {
++        return decoration
++      }
 +      recycler.addItemDecoration(decoration)
 +      recycler.addOnItemTouchListener(decoration)
 +      lifecycleOwner.lifecycle.addObserver(decoration)
@@ -638,7 +1002,8 @@ index 0000000..05fbf80
 +  internal var viewersByMessageId: Map<Long, List<Viewer>> = emptyMap()
 +    private set
 +
-+  private val avatars = HashMap<Viewer, Drawable>()
++  @VisibleForTesting
++  internal val avatars = HashMap<Viewer, Drawable>()
 +
 +  @VisibleForTesting
 +  internal val targets = ArrayList<Target>()
@@ -731,16 +1096,17 @@ index 0000000..05fbf80
 +  }
 +
 +  private fun getAvatar(viewer: Viewer): Drawable {
-+    return avatars.getOrPut(viewer) {
-+      if (viewer.shouldBlur && viewer.recipient.hasAvatar) {
-+        AvatarGradientColors.getGradientDrawable(viewer.recipient)
-+      } else {
-+        if (viewer.photo != null && !viewer.shouldBlur) {
-+          loadPhoto(viewer)
-+        }
-+        FallbackAvatarDrawable(context, viewer.recipient.getFallbackAvatar()).circleCrop()
-+      }
++    avatars[viewer]?.let { return it }
++    if (viewer.shouldBlur && viewer.recipient.hasAvatar) {
++      return AvatarGradientColors.getGradientDrawable(viewer.recipient).also { avatars[viewer] = it }
 +    }
++    val initials = FallbackAvatarDrawable(context, viewer.recipient.getFallbackAvatar()).circleCrop()
++    // Before loading: a photo already in memory replaces them at once
++    avatars[viewer] = initials
++    if (viewer.photo != null && !viewer.shouldBlur) {
++      loadPhoto(viewer)
++    }
++    return avatars[viewer] ?: initials
 +  }
 +
 +  private fun loadPhoto(viewer: Viewer) {
@@ -793,16 +1159,21 @@ index 0000000..05fbf80
 +
 +  override fun onRequestDisallowInterceptTouchEvent(disallowIntercept: Boolean) = Unit
 +
++  /** Photos may have been downloaded in the meantime */
++  override fun onStart(owner: LifecycleOwner) {
++    refresh.trySend(Unit)
++  }
++
 +  override fun onDestroy(owner: LifecycleOwner) {
 +    namePopup?.dismiss()
 +  }
 +}
 diff --git a/app/src/main/java/org/thoughtcrime/securesms/conversation/v2/seenby/SeenByRepository.kt b/app/src/main/java/org/thoughtcrime/securesms/conversation/v2/seenby/SeenByRepository.kt
 new file mode 100644
-index 0000000..6394944
+index 0000000..31f4eab
 --- /dev/null
 +++ b/app/src/main/java/org/thoughtcrime/securesms/conversation/v2/seenby/SeenByRepository.kt
-@@ -0,0 +1,105 @@
+@@ -0,0 +1,106 @@
 +/*
 + * Copyright 2026 Signal Messenger, LLC
 + * SPDX-License-Identifier: AGPL-3.0-only
@@ -818,7 +1189,6 @@ index 0000000..6394944
 +import org.thoughtcrime.securesms.database.GroupReceiptTable
 +import org.thoughtcrime.securesms.database.SignalDatabase
 +import org.thoughtcrime.securesms.database.model.MessageRecord
-+import org.thoughtcrime.securesms.profiles.AvatarHelper
 +import org.thoughtcrime.securesms.recipients.Recipient
 +import org.thoughtcrime.securesms.util.adapter.mapping.MappingModel
 +
@@ -850,6 +1220,8 @@ index 0000000..6394944
 +      .filterNot { it.isUpdate }
 +      .chunked(CHUNK_SIZE)
 +      .flatMap { toMessages(it) }
++      // Every receipt is needed: one of an older message may tell that they saw a newer one
++      .toList()
 +
 +    return SeenBy
 +      .compute(group.participantIds.toSet() - Recipient.self().id, messages, SeenByTyping.get(threadId))
@@ -861,9 +1233,8 @@ index 0000000..6394944
 +      .filter { it.isOutgoing && it.isEditMessage }
 +      .associate { it.id to getPreviousIds(it) }
 +    val ids = records.filter { it.isOutgoing }.map { it.id } + previousIds.values.flatten()
-+    val statuses = SignalDatabase.groupReceipts
-+      .getGroupReceiptInfoForMessages(ids)
-+      .mapValues { (_, receipts) -> receipts.associate { it.recipientId to toStatus(it.status) } }
++    val receipts = SignalDatabase.groupReceipts.getGroupReceiptInfoForMessages(ids)
++    val statuses = receipts.mapValues { (_, list) -> list.associate { it.recipientId to toStatus(it.status) } }
 +
 +    return records.map { record ->
 +      SeenBy.Message(
@@ -872,6 +1243,7 @@ index 0000000..6394944
 +        authorId = if (record.isOutgoing) null else record.fromRecipient.id,
 +        receivedAt = record.dateReceived,
 +        statuses = statuses[record.id].orEmpty(),
++        statusTimes = receipts[record.id].orEmpty().associate { it.recipientId to it.timestamp },
 +        previousStatuses = previousIds[record.id].orEmpty().mapNotNull { statuses[it] },
 +        reactionAuthorIds = record.reactions.map { it.author }
 +      )
@@ -900,7 +1272,7 @@ index 0000000..6394944
 +      recipient = recipient,
 +      name = recipient.getDisplayName(context),
 +      shouldBlur = recipient.shouldBlurAvatar,
-+      photo = recipient.contactPhoto?.takeIf { AvatarHelper.hasAvatar(context, recipient.id) }
++      photo = recipient.contactPhoto
 +    )
 +  }
 +
@@ -964,10 +1336,10 @@ index 0000000..2fb1a0f
 +}
 diff --git a/app/src/main/java/org/thoughtcrime/securesms/conversation/v2/tabs/ConversationTabs.kt b/app/src/main/java/org/thoughtcrime/securesms/conversation/v2/tabs/ConversationTabs.kt
 new file mode 100644
-index 0000000..e965efd
+index 0000000..11b338e
 --- /dev/null
 +++ b/app/src/main/java/org/thoughtcrime/securesms/conversation/v2/tabs/ConversationTabs.kt
-@@ -0,0 +1,73 @@
+@@ -0,0 +1,112 @@
 +/*
 + * Copyright 2026 Signal Messenger, LLC
 + * SPDX-License-Identifier: AGPL-3.0-only
@@ -983,31 +1355,61 @@ index 0000000..e965efd
 + */
 +object ConversationTabs {
 +
-+  data class State<T>(val tabs: List<T>, val active: T?)
++  /** [pinned] are always the first [tabs], in the same order */
++  data class State<T>(val tabs: List<T>, val active: T?, val pinned: List<T> = emptyList())
 +
 +  sealed interface Action<out T> {
 +    data class Open<T>(val id: T) : Action<T>
 +    data class Close<T>(val id: T) : Action<T>
++
++    /** [index] is the position in the resulting list, from 0, kept in the tab's group */
++    data class Move<T>(val id: T, val index: Int) : Action<T>
++    data class Pin<T>(val id: T) : Action<T>
++    data class Unpin<T>(val id: T) : Action<T>
 +    data object Next : Action<Nothing>
 +    data object Previous : Action<Nothing>
 +  }
 +
++  private fun <T> List<T>.moveTo(id: T, index: Int): List<T> = (this - id).toMutableList().apply { add(index, id) }
++
 +  fun <T> apply(state: State<T>, action: Action<T>): State<T> {
-+    val (tabs, active) = state
++    val (tabs, active, pinned) = state
 +    return when (action) {
-+      is Action.Open -> State(if (action.id in tabs) tabs else tabs + action.id, action.id)
++      is Action.Open -> State(if (action.id in tabs) tabs else tabs + action.id, action.id, pinned)
 +      is Action.Close -> {
 +        val index = tabs.indexOf(action.id)
 +        if (index == -1) {
 +          return state
 +        }
 +        val remaining = tabs.filterIndexed { i, _ -> i != index }
++        val stillPinned = pinned - action.id
 +        if (active != action.id) {
-+          State(remaining, active)
++          State(remaining, active, stillPinned)
 +        } else {
 +          // The tab on the right takes its place, or the one on the left
-+          State(remaining, remaining.getOrNull(minOf(index, remaining.lastIndex)))
++          State(remaining, remaining.getOrNull(minOf(index, remaining.lastIndex)), stillPinned)
 +        }
++      }
++      is Action.Move -> {
++        if (action.id !in tabs) {
++          return state
++        }
++        // A pinned tab stays among the pinned ones, and the others after them
++        val range = if (action.id in pinned) 0..<pinned.size else pinned.size..tabs.lastIndex
++        val newTabs = tabs.moveTo(action.id, action.index.coerceIn(range))
++        State(newTabs, active, newTabs.take(pinned.size))
++      }
++      is Action.Pin -> {
++        if (action.id !in tabs || action.id in pinned) {
++          return state
++        }
++        State(tabs.moveTo(action.id, pinned.size), active, pinned + action.id)
++      }
++      is Action.Unpin -> {
++        if (action.id !in pinned) {
++          return state
++        }
++        State(tabs.moveTo(action.id, pinned.size - 1), active, pinned - action.id)
 +      }
 +      Action.Next, Action.Previous -> {
 +        if (tabs.isEmpty()) {
@@ -1016,9 +1418,9 @@ index 0000000..e965efd
 +        val step = if (action == Action.Next) 1 else -1
 +        val index = tabs.indexOf(active)
 +        if (index == -1) {
-+          State(tabs, if (step == 1) tabs.first() else tabs.last())
++          State(tabs, if (step == 1) tabs.first() else tabs.last(), pinned)
 +        } else {
-+          State(tabs, tabs[(index + step + tabs.size) % tabs.size])
++          State(tabs, tabs[(index + step + tabs.size) % tabs.size], pinned)
 +        }
 +      }
 +    }
@@ -1027,14 +1429,23 @@ index 0000000..e965efd
 +  /** Kept in Signal's encrypted store, from left to right */
 +  object Store {
 +    private const val KEY = "signalz.conversation_tabs"
++    private const val PINNED_KEY = "signalz.conversation_tabs_pinned"
 +
 +    @Synchronized
-+    fun get(): List<RecipientId> = decode(SignalStore.molly.store.getString(KEY, null)).map(RecipientId::from)
++    fun get(): List<RecipientId> = read(KEY)
 +
 +    @Synchronized
-+    fun set(tabs: List<RecipientId>) {
-+      SignalStore.molly.store.beginWrite().putString(KEY, encode(tabs.map { it.toLong() })).apply()
++    fun getPinned(): List<RecipientId> = read(PINNED_KEY)
++
++    @Synchronized
++    fun set(tabs: List<RecipientId>, pinned: List<RecipientId> = getPinned().filter { it in tabs }) {
++      SignalStore.molly.store.beginWrite()
++        .putString(KEY, encode(tabs.map { it.toLong() }))
++        .putString(PINNED_KEY, encode(pinned.map { it.toLong() }))
++        .apply()
 +    }
++
++    private fun read(key: String): List<RecipientId> = decode(SignalStore.molly.store.getString(key, null)).map(RecipientId::from)
 +
 +    internal fun encode(ids: List<Long>): String = ids.joinToString(",")
 +
@@ -1043,10 +1454,10 @@ index 0000000..e965efd
 +}
 diff --git a/app/src/main/java/org/thoughtcrime/securesms/conversation/v2/tabs/ConversationTabsView.kt b/app/src/main/java/org/thoughtcrime/securesms/conversation/v2/tabs/ConversationTabsView.kt
 new file mode 100644
-index 0000000..977d824
+index 0000000..20a2a0a
 --- /dev/null
 +++ b/app/src/main/java/org/thoughtcrime/securesms/conversation/v2/tabs/ConversationTabsView.kt
-@@ -0,0 +1,245 @@
+@@ -0,0 +1,502 @@
 +/*
 + * Copyright 2026 Signal Messenger, LLC
 + * SPDX-License-Identifier: AGPL-3.0-only
@@ -1061,33 +1472,51 @@ index 0000000..977d824
 +import android.text.TextUtils
 +import android.util.AttributeSet
 +import android.view.Gravity
++import android.view.HapticFeedbackConstants
++import android.view.Menu
 +import android.view.MotionEvent
 +import android.view.View
 +import android.view.ViewConfiguration
++import android.view.ViewGroup
++import android.view.WindowManager
++import android.view.inputmethod.EditorInfo
++import android.widget.ArrayAdapter
++import android.widget.EditText
 +import android.widget.HorizontalScrollView
 +import android.widget.ImageView
 +import android.widget.LinearLayout
++import android.widget.ListView
++import android.widget.PopupMenu
 +import android.widget.TextView
 +import androidx.annotation.VisibleForTesting
++import androidx.appcompat.app.AlertDialog
 +import androidx.core.view.ViewCompat
-+import androidx.core.view.accessibility.AccessibilityNodeInfoCompat.AccessibilityActionCompat
 +import androidx.core.view.children
++import androidx.core.view.isVisible
++import androidx.core.view.updateLayoutParams
++import androidx.core.widget.doAfterTextChanged
 +import androidx.fragment.app.Fragment
++import androidx.lifecycle.findViewTreeLifecycleOwner
 +import androidx.lifecycle.lifecycleScope
 +import com.google.android.material.color.MaterialColors
++import com.google.android.material.dialog.MaterialAlertDialogBuilder
 +import kotlinx.coroutines.Dispatchers
 +import kotlinx.coroutines.launch
 +import kotlinx.coroutines.withContext
 +import org.signal.core.models.recipients.RecipientId
 +import org.signal.core.ui.R as CoreUiR
++import org.signal.core.util.CursorUtil
 +import org.signal.core.util.dp
 +import org.thoughtcrime.securesms.MainActivity
 +import org.thoughtcrime.securesms.R
 +import org.thoughtcrime.securesms.components.AvatarImageView
++import org.thoughtcrime.securesms.components.settings.app.signalz.SignalzSettings
 +import org.thoughtcrime.securesms.conversation.ConversationIntents
 +import org.thoughtcrime.securesms.conversation.v2.tabs.ConversationTabs.Action
 +import org.thoughtcrime.securesms.conversation.v2.tabs.ConversationTabs.State
++import org.thoughtcrime.securesms.database.RecipientTable
 +import org.thoughtcrime.securesms.database.SignalDatabase
++import org.thoughtcrime.securesms.database.ThreadTable
 +import org.thoughtcrime.securesms.main.MainDetailRoute
 +import org.thoughtcrime.securesms.main.MainNavigationEventSink
 +import org.thoughtcrime.securesms.main.MainNavigationEvents
@@ -1095,8 +1524,12 @@ index 0000000..977d824
 +import kotlin.math.abs
 +
 +/**
-+ * The tabs above a conversation. Touch a tab to open it, its cross or a long press to close it, and swipe across the
-+ * strip for the next or previous tab: swiping a message already means replying to it.
++ * The tabs above a conversation. Touch a tab to open it, its cross to close it, press it long then drag it to move it,
++ * or press it long and let go for its menu (pin, close). Swipe across the strip for the next or previous tab: swiping a
++ * message already means replying to it. The + at the end opens a chat by its name, as Ctrl+T on the desktop.
++ *
++ * As in a web browser, pinned tabs come first as their photo alone, and the others share the width of the strip up to
++ * a maximum, shrinking down to the photo alone when there are many; the active one keeps its name and its cross.
 + */
 +class ConversationTabsView @JvmOverloads constructor(
 +  context: Context,
@@ -1106,12 +1539,27 @@ index 0000000..977d824
 +  companion object {
 +    val HEIGHT = 48.dp
 +    private val SWIPE_DISTANCE = 48.dp
++    private val PADDING = 8.dp
++    private val GAP = 4.dp
++
++    // As in a web browser: a maximum, and down to the photo alone
++    private val MAX_WIDTH = 160.dp
++    private val MIN_WIDTH = 44.dp
++    private val PINNED_WIDTH = 44.dp
++    private val NAME_MIN_WIDTH = 80.dp
++    private val ACTIVE_MIN_WIDTH = 120.dp
++    private val CLOSE_WIDTH = 36.dp
++    private val PLUS_WIDTH = 40.dp
++
++    // Enough to find a chat by typing its name
++    private const val MAX_RESULTS = 500
 +
 +    /** Shows the tabs above the conversation with [recipientId], which gets one if it has none yet. */
 +    fun bind(view: ConversationTabsView, fragment: Fragment, recipientId: RecipientId) {
-+      // Not in a chat bubble: that is a single conversation
++      // Not in a chat bubble: that is a single conversation. Turned off in the Signalz settings: shown again from the
++      // next conversation opened.
 +      val activity = fragment.requireActivity()
-+      if (activity !is MainActivity) {
++      if (activity !is MainActivity || !SignalzSettings.tabsEnabled) {
 +        view.visibility = GONE
 +        return
 +      }
@@ -1120,7 +1568,7 @@ index 0000000..977d824
 +      fun show(state: State<RecipientId>) {
 +        scope.launch {
 +          val tabs = withContext(Dispatchers.IO) {
-+            state.tabs.mapNotNull { id -> runCatching { Tab(Recipient.resolved(id), id == state.active) }.getOrNull() }
++            state.tabs.mapNotNull { id -> runCatching { Tab(Recipient.resolved(id), id == state.active, id in state.pinned) }.getOrNull() }
 +          }
 +          view.setTabs(tabs)
 +        }
@@ -1136,10 +1584,11 @@ index 0000000..977d824
 +      }
 +
 +      fun apply(action: Action<RecipientId>) {
-+        val before = State(ConversationTabs.Store.get(), recipientId)
++        val tabs = ConversationTabs.Store.get()
++        val before = State(tabs, recipientId, ConversationTabs.Store.getPinned().filter { it in tabs })
 +        val after = ConversationTabs.apply(before, action)
-+        if (after.tabs != before.tabs) {
-+          ConversationTabs.Store.set(after.tabs)
++        if (after.tabs != before.tabs || after.pinned != before.pinned) {
++          ConversationTabs.Store.set(after.tabs, after.pinned)
 +        }
 +        when (val active = after.active) {
 +          null -> (activity as MainNavigationEventSink).onEvent(MainNavigationEvents.ExitDetail)
@@ -1150,30 +1599,57 @@ index 0000000..977d824
 +
 +      view.onOpen = { apply(Action.Open(it)) }
 +      view.onClose = { apply(Action.Close(it)) }
++      view.onMove = { id, index -> apply(Action.Move(id, index)) }
++      view.onPin = { id, pin -> apply(if (pin) Action.Pin(id) else Action.Unpin(id)) }
 +      view.onSwipe = { next -> apply(if (next) Action.Next else Action.Previous) }
 +      apply(Action.Open(recipientId))
 +    }
 +  }
 +
-+  data class Tab(val recipient: Recipient, val active: Boolean)
++  data class Tab(val recipient: Recipient, val active: Boolean, val pinned: Boolean = false)
 +
 +  var onOpen: (RecipientId) -> Unit = {}
 +  var onClose: (RecipientId) -> Unit = {}
++  var onMove: (RecipientId, Int) -> Unit = { _, _ -> }
++  var onPin: (RecipientId, pin: Boolean) -> Unit = { _, _ -> }
 +  var onSwipe: (next: Boolean) -> Unit = {}
 +
 +  private val row = LinearLayout(context).apply {
 +    orientation = LinearLayout.HORIZONTAL
 +    gravity = Gravity.CENTER_VERTICAL
-+    setPaddingRelative(8.dp, 0, 8.dp, 0)
++    setPaddingRelative(PADDING, 0, PADDING, 0)
 +  }
++  private val tabViews = mutableListOf<View>()
 +  private val touchSlop = ViewConfiguration.get(context).scaledTouchSlop
 +  private var downX = 0f
 +  private var downY = 0f
 +  private var swiping = false
++  private var touching = false
++
++  /** The tab being moved after a long press, and whether the finger moved since */
++  private var dragged: View? = null
++  private var dragMoved = false
 +
 +  @VisibleForTesting
 +  internal var tabs: List<Tab> = emptyList()
 +    private set
++
++  @VisibleForTesting
++  internal var menu: PopupMenu? = null
++    private set
++
++  @VisibleForTesting
++  internal var openDialog: AlertDialog? = null
++    private set
++
++  @VisibleForTesting
++  internal val plusButton = ImageView(context).apply {
++    setImageResource(R.drawable.ic_plus_24)
++    setPadding(8.dp, 8.dp, 8.dp, 8.dp)
++    imageTintList = ColorStateList.valueOf(MaterialColors.getColor(this@ConversationTabsView, com.google.android.material.R.attr.colorOnSurfaceVariant))
++    contentDescription = context.getString(R.string.ConversationTabs__open_chat)
++    setOnClickListener { showOpenDialog() }
++  }
 +
 +  init {
 +    isHorizontalScrollBarEnabled = false
@@ -1183,11 +1659,48 @@ index 0000000..977d824
 +
 +  fun setTabs(tabs: List<Tab>) {
 +    this.tabs = tabs
++    dragged = null
 +    row.removeAllViews()
-+    tabs.forEach { row.addView(createTab(it)) }
++    tabViews.clear()
++    tabs.forEach { tabViews += createTab(it).also(row::addView) }
++    row.addView(plusButton, LinearLayout.LayoutParams(PLUS_WIDTH, PLUS_WIDTH))
++    sizeTabs()
 +    // Keep the active tab in view
 +    post {
-+      row.children.firstOrNull { it.isSelected }?.let { smoothScrollTo(it.left - (width - it.width) / 2, 0) }
++      tabViews.firstOrNull { it.isSelected }?.let { smoothScrollTo(it.left - (width - it.width) / 2, 0) }
++    }
++  }
++
++  override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
++    super.onSizeChanged(w, h, oldw, oldh)
++    if (w != oldw) {
++      post { sizeTabs() }
++    }
++  }
++
++  /** Shares the width between the tabs that are not pinned, the active one first */
++  private fun sizeTabs() {
++    if (tabViews.isEmpty() || width == 0) {
++      return
++    }
++    val pinnedCount = tabs.count { it.pinned }
++    val unpinned = tabViews.filterIndexed { i, _ -> !tabs[i].pinned }
++    val available = width - 2 * PADDING - tabViews.size * GAP - PLUS_WIDTH - pinnedCount * PINNED_WIDTH
++    val active = unpinned.firstOrNull { it.isSelected }
++    // The same share as the others, plus room for its cross
++    val share = if (unpinned.isEmpty()) 0 else (available - if (active != null) CLOSE_WIDTH else 0) / unpinned.size
++    val activeWidth = (share + CLOSE_WIDTH).coerceIn(ACTIVE_MIN_WIDTH, MAX_WIDTH + CLOSE_WIDTH)
++    val others = unpinned.size - if (active != null) 1 else 0
++    val otherWidth = if (others > 0) ((available - if (active != null) activeWidth else 0) / others).coerceIn(MIN_WIDTH, MAX_WIDTH) else 0
++    tabViews.forEachIndexed { i, tab ->
++      val tabWidth = when {
++        tabs[i].pinned -> PINNED_WIDTH
++        tab === active -> activeWidth
++        else -> otherWidth
++      }
++      tab.updateLayoutParams<LinearLayout.LayoutParams> { width = tabWidth }
++      // Too narrow for the name: the photo alone
++      (tab as ViewGroup).children.filterIsInstance<TextView>().forEach { it.isVisible = tab === active || tabWidth >= NAME_MIN_WIDTH }
 +    }
 +  }
 +
@@ -1196,24 +1709,35 @@ index 0000000..977d824
 +    val name = tab.recipient.getDisplayName(context)
 +    val pill = LinearLayout(context).apply {
 +      orientation = LinearLayout.HORIZONTAL
-+      gravity = Gravity.CENTER_VERTICAL
++      gravity = if (tab.pinned) Gravity.CENTER else Gravity.CENTER_VERTICAL
 +      isSelected = tab.active
 +      contentDescription = name
-+      setPaddingRelative(6.dp, 0, if (tab.active) 0 else 12.dp, 0)
++      if (!tab.pinned) {
++        setPaddingRelative(10.dp, 0, if (tab.active) 0 else 10.dp, 0)
++      }
 +      if (tab.active) {
 +        background = GradientDrawable().apply {
 +          cornerRadius = 18.dp.toFloat()
 +          setColor(MaterialColors.getColor(this@ConversationTabsView, com.google.android.material.R.attr.colorSurfaceVariant))
 +        }
 +      }
-+      layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, 36.dp).apply { marginEnd = 4.dp }
++      layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, 36.dp).apply { marginEnd = GAP }
 +      setOnClickListener { onOpen(id) }
 +      setOnLongClickListener {
-+        onClose(id)
++        // A finger may drag it; otherwise (TalkBack, a keyboard) its menu opens
++        if (touching) startDrag(this) else showMenu(this, tab)
 +        true
 +      }
-+      ViewCompat.replaceAccessibilityAction(this, AccessibilityActionCompat.ACTION_LONG_CLICK, context.getString(CoreUiR.string.CloseButton__content_description)) { _, _ ->
-+        onClose(id)
++      ViewCompat.addAccessibilityAction(this, context.getString(if (tab.pinned) R.string.ConversationTabs__unpin else R.string.ConversationTabs__pin)) { _, _ ->
++        onPin(id, !tab.pinned)
++        true
++      }
++      ViewCompat.addAccessibilityAction(this, context.getString(R.string.ConversationTabs__move_left)) { _, _ ->
++        onMove(id, tabs.indexOfFirst { it.recipient.id == id } - 1)
++        true
++      }
++      ViewCompat.addAccessibilityAction(this, context.getString(R.string.ConversationTabs__move_right)) { _, _ ->
++        onMove(id, tabs.indexOfFirst { it.recipient.id == id } + 1)
 +        true
 +      }
 +    }
@@ -1221,11 +1745,13 @@ index 0000000..977d824
 +      AvatarImageView(context).apply { setAvatar(tab.recipient) },
 +      LinearLayout.LayoutParams(24.dp, 24.dp)
 +    )
++    if (tab.pinned) {
++      return pill
++    }
 +    pill.addView(
 +      TextView(context).apply {
 +        text = name
 +        maxLines = 1
-+        maxWidth = 120.dp
 +        ellipsize = TextUtils.TruncateAt.END
 +        setTextAppearance(CoreUiR.style.Signal_Text_BodyMedium)
 +        setTextColor(
@@ -1236,7 +1762,7 @@ index 0000000..977d824
 +        )
 +        importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_NO
 +      },
-+      LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { marginStart = 6.dp }
++      LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply { marginStart = 6.dp }
 +    )
 +    if (tab.active) {
 +      pill.addView(
@@ -1247,20 +1773,160 @@ index 0000000..977d824
 +          contentDescription = context.getString(CoreUiR.string.CloseButton__content_description)
 +          setOnClickListener { onClose(id) }
 +        },
-+        LinearLayout.LayoutParams(36.dp, 36.dp)
++        LinearLayout.LayoutParams(CLOSE_WIDTH, CLOSE_WIDTH)
 +      )
 +    }
 +    return pill
 +  }
 +
-+  // Only swipes move between tabs: the strip itself does not scroll by hand
++  private fun showMenu(anchor: View, tab: Tab) {
++    val id = tab.recipient.id
++    menu = PopupMenu(context, anchor).apply {
++      this.menu.add(Menu.NONE, 1, 1, if (tab.pinned) R.string.ConversationTabs__unpin else R.string.ConversationTabs__pin)
++      this.menu.add(Menu.NONE, 2, 2, CoreUiR.string.CloseButton__content_description)
++      setOnMenuItemClickListener { item ->
++        when (item.itemId) {
++          1 -> onPin(id, !tab.pinned)
++          else -> onClose(id)
++        }
++        true
++      }
++      show()
++    }
++  }
++
++  /** As Ctrl+T on the desktop: type a name, then touch the chat or press Enter for the first one */
++  private fun showOpenDialog() {
++    val scope = findViewTreeLifecycleOwner()?.lifecycleScope ?: return
++    scope.launch {
++      // Recent chats first, then the other contacts, as on the desktop
++      val recipients = withContext(Dispatchers.IO) {
++        val ids = LinkedHashSet<RecipientId>()
++        SignalDatabase.threads.getRecentConversationList(MAX_RESULTS, includeInactiveGroups = false, hideV1Groups = true).use { cursor ->
++          while (cursor.moveToNext()) {
++            ids += RecipientId.from(CursorUtil.requireLong(cursor, ThreadTable.RECIPIENT_ID))
++          }
++        }
++        SignalDatabase.recipients.getSignalContacts(RecipientTable.IncludeSelfMode.Exclude).use { cursor ->
++          while (cursor.moveToNext()) {
++            ids += RecipientId.from(CursorUtil.requireLong(cursor, RecipientTable.ID))
++          }
++        }
++        ids.map { Recipient.resolved(it) }.map { it to it.getDisplayName(context) }
++      }
++      var shown = recipients
++      val adapter = ArrayAdapter(context, android.R.layout.simple_list_item_1, recipients.map { it.second }.toMutableList())
++      val search = EditText(context).apply {
++        hint = context.getString(R.string.ConversationTabs__open_chat_hint)
++        isSingleLine = true
++        imeOptions = EditorInfo.IME_ACTION_GO
++      }
++      val list = ListView(context).apply { this.adapter = adapter }
++      val layout = LinearLayout(context).apply {
++        orientation = LinearLayout.VERTICAL
++        setPadding(24.dp, 8.dp, 24.dp, 0)
++        addView(search, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT))
++        addView(list, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 320.dp))
++      }
++      val dialog = MaterialAlertDialogBuilder(context)
++        .setTitle(R.string.ConversationTabs__open_chat)
++        .setView(layout)
++        .setNegativeButton(android.R.string.cancel, null)
++        .create()
++      fun open(index: Int) {
++        shown.getOrNull(index)?.let {
++          dialog.dismiss()
++          onOpen(it.first.id)
++        }
++      }
++      search.doAfterTextChanged { text ->
++        val query = text?.toString()?.trim().orEmpty()
++        shown = recipients.filter { it.second.contains(query, ignoreCase = true) }
++        adapter.clear()
++        adapter.addAll(shown.map { it.second })
++      }
++      search.setOnEditorActionListener { _, _, _ ->
++        open(0)
++        true
++      }
++      list.setOnItemClickListener { _, _, position, _ -> open(position) }
++      dialog.setOnDismissListener { openDialog = null }
++      dialog.window?.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_STATE_VISIBLE)
++      openDialog = dialog
++      dialog.show()
++      search.requestFocus()
++    }
++  }
++
++  private fun startDrag(tab: View) {
++    dragged = tab
++    dragMoved = false
++    swiping = false
++    tab.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
++    tab.animate().scaleX(1.08f).scaleY(1.08f).setDuration(100).start()
++    tab.elevation = 4.dp.toFloat()
++    parent?.requestDisallowInterceptTouchEvent(true)
++  }
++
++  /** Where the dragged tab would land: how many other tabs are before the finger */
++  private fun dropIndex(tab: View, x: Float): Int {
++    val fingerInRow = x + scrollX - row.left
++    val others = tabViews.filter { it !== tab }
++    return if (layoutDirection == LAYOUT_DIRECTION_RTL) {
++      others.count { (it.left + it.right) / 2f > fingerInRow }
++    } else {
++      others.count { (it.left + it.right) / 2f < fingerInRow }
++    }
++  }
++
++  private fun drag(tab: View, event: MotionEvent) {
++    when (event.actionMasked) {
++      MotionEvent.ACTION_MOVE -> {
++        if (abs(event.x - downX) > touchSlop) {
++          dragMoved = true
++        }
++        tab.translationX = event.x - downX
++      }
++      MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
++        dragged = null
++        touching = false
++        tab.animate().translationX(0f).scaleX(1f).scaleY(1f).setDuration(100).start()
++        tab.elevation = 0f
++        val index = tabViews.indexOf(tab)
++        val item = tabs.getOrNull(index) ?: return
++        if (event.actionMasked != MotionEvent.ACTION_UP) {
++          return
++        }
++        if (!dragMoved) {
++          // Pressed long without moving: its menu
++          showMenu(tab, item)
++          return
++        }
++        val newIndex = dropIndex(tab, event.x)
++        if (newIndex != index) {
++          onMove(item.recipient.id, newIndex)
++        }
++      }
++    }
++  }
++
++  // Swipes move between tabs, and a long press then a drag moves a tab: the strip does not scroll by hand
 +  override fun onInterceptTouchEvent(event: MotionEvent): Boolean {
++    dragged?.let {
++      // The first event after the long press, which the tab would otherwise get
++      drag(it, event)
++      return true
++    }
 +    track(event)
 +    return swiping
 +  }
 +
 +  @SuppressLint("ClickableViewAccessibility")
 +  override fun onTouchEvent(event: MotionEvent): Boolean {
++    dragged?.let {
++      drag(it, event)
++      return true
++    }
 +    track(event)
 +    if (event.actionMasked == MotionEvent.ACTION_UP && swiping) {
 +      val distance = event.x - downX
@@ -1281,6 +1947,7 @@ index 0000000..977d824
 +        downX = event.x
 +        downY = event.y
 +        swiping = false
++        touching = true
 +      }
 +      MotionEvent.ACTION_MOVE -> {
 +        val dx = abs(event.x - downX)
@@ -1289,9 +1956,23 @@ index 0000000..977d824
 +          parent?.requestDisallowInterceptTouchEvent(true)
 +        }
 +      }
++      MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> touching = false
 +    }
 +  }
 +}
+diff --git a/app/src/main/java/org/thoughtcrime/securesms/keyvalue/MollyValues.kt b/app/src/main/java/org/thoughtcrime/securesms/keyvalue/MollyValues.kt
+index b7a5ae3..97efcfb 100644
+--- a/app/src/main/java/org/thoughtcrime/securesms/keyvalue/MollyValues.kt
++++ b/app/src/main/java/org/thoughtcrime/securesms/keyvalue/MollyValues.kt
+@@ -45,7 +45,7 @@ class MollyValues internal constructor(store: KeyValueStore, private val context
+   }
+ 
+   var logEnabled: Boolean by booleanValue(LOG_ENABLED, true)
+-  var updateApkEnabled: Boolean by booleanValue(UPDATE_APK_ENABLED, false)
++  var updateApkEnabled: Boolean by booleanValue(UPDATE_APK_ENABLED, true)
+   var updateApkIncludeBetaEnabled: Boolean by booleanValue(UPDATE_APK_INCLUDE_BETA, false)
+   var blockUnknownEnabled: Boolean by booleanValue(BLOCK_UNKNOWN, false)
+   var backupInterval: Long by longValue(BACKUP_INTERVAL, TimeUnit.DAYS.toMillis(1))
 diff --git a/app/src/main/java/org/thoughtcrime/securesms/messages/MessageContentProcessor.kt b/app/src/main/java/org/thoughtcrime/securesms/messages/MessageContentProcessor.kt
 index 35823a9..f5492d0 100644
 --- a/app/src/main/java/org/thoughtcrime/securesms/messages/MessageContentProcessor.kt
@@ -1461,6 +2142,77 @@ index ac81fde..24660d6 100644
              <ViewStub
                  android:id="@+id/pinned_message_stub"
                  android:layout_width="match_parent"
+diff --git a/app/src/main/res/navigation/app_settings_with_change_number.xml b/app/src/main/res/navigation/app_settings_with_change_number.xml
+index 0435918..252d005 100644
+--- a/app/src/main/res/navigation/app_settings_with_change_number.xml
++++ b/app/src/main/res/navigation/app_settings_with_change_number.xml
+@@ -141,6 +141,13 @@
+             app:exitAnim="@anim/fragment_open_exit"
+             app:popEnterAnim="@anim/fragment_close_enter"
+             app:popExitAnim="@anim/fragment_close_exit" />
++        <action
++            android:id="@+id/action_appSettingsFragment_to_signalzSettingsFragment"
++            app:destination="@id/signalzSettingsFragment"
++            app:enterAnim="@anim/fragment_open_enter"
++            app:exitAnim="@anim/fragment_open_exit"
++            app:popEnterAnim="@anim/fragment_close_enter"
++            app:popExitAnim="@anim/fragment_close_exit" />
+         <action
+             android:id="@+id/action_appSettingsFragment_to_labsSettingsFragment"
+             app:destination="@id/labsSettingsFragment"
+@@ -1026,6 +1033,13 @@
+         android:name="org.thoughtcrime.securesms.components.settings.app.labs.LabsSettingsFragment"
+         android:label="labs_settings_fragment" />
+ 
++    <!-- Signalz Settings -->
++
++    <fragment
++        android:id="@+id/signalzSettingsFragment"
++        android:name="org.thoughtcrime.securesms.components.settings.app.signalz.SignalzSettingsFragment"
++        android:label="signalz_settings_fragment" />
++
+     <!-- Internal Settings -->
+ 
+     <fragment
+diff --git a/app/src/main/res/values-fr/signalz_strings.xml b/app/src/main/res/values-fr/signalz_strings.xml
+new file mode 100644
+index 0000000..dfb9ef7
+--- /dev/null
++++ b/app/src/main/res/values-fr/signalz_strings.xml
+@@ -0,0 +1,13 @@
++<?xml version="1.0" encoding="utf-8"?>
++<resources>
++    <string name="ConversationTabs__move_left">Déplacer à gauche</string>
++    <string name="ConversationTabs__move_right">Déplacer à droite</string>
++    <string name="ConversationTabs__pin">Épingler l\'onglet</string>
++    <string name="ConversationTabs__unpin">Désépingler l\'onglet</string>
++    <string name="ConversationTabs__open_chat">Ouvrir une conversation</string>
++    <string name="ConversationTabs__open_chat_hint">Nom de la conversation</string>
++    <string name="SignalzSettings__seen_by">Vu par</string>
++    <string name="SignalzSettings__seen_by_description">Dans les groupes, la photo de chaque membre s\'affiche sous le dernier message qu\'il a vu</string>
++    <string name="SignalzSettings__tabs">Onglets de conversations</string>
++    <string name="SignalzSettings__tabs_description">Les conversations s\'ouvrent dans des onglets au-dessus de la conversation, comme dans un navigateur</string>
++</resources>
+diff --git a/app/src/main/res/values/signalz_strings.xml b/app/src/main/res/values/signalz_strings.xml
+new file mode 100644
+index 0000000..f09a63f
+--- /dev/null
++++ b/app/src/main/res/values/signalz_strings.xml
+@@ -0,0 +1,14 @@
++<?xml version="1.0" encoding="utf-8"?>
++<!-- Signalz: not translated by Molly, French in values-fr -->
++<resources>
++    <string name="ConversationTabs__move_left">Move left</string>
++    <string name="ConversationTabs__move_right">Move right</string>
++    <string name="ConversationTabs__pin">Pin tab</string>
++    <string name="ConversationTabs__unpin">Unpin tab</string>
++    <string name="ConversationTabs__open_chat">Open a chat</string>
++    <string name="ConversationTabs__open_chat_hint">Name of the chat</string>
++    <string name="SignalzSettings__seen_by">Seen by</string>
++    <string name="SignalzSettings__seen_by_description">In groups, each member\'s photo appears under the last message they have seen</string>
++    <string name="SignalzSettings__tabs">Chat tabs</string>
++    <string name="SignalzSettings__tabs_description">Chats open as tabs above the conversation, as in a web browser</string>
++</resources>
 diff --git a/app/src/main/res/values/themes.xml b/app/src/main/res/values/themes.xml
 index a27b194..458b66f 100644
 --- a/app/src/main/res/values/themes.xml
@@ -1482,10 +2234,10 @@ index a27b194..458b66f 100644
      <!-- The media viewer paints its own backdrop, and fades it to reveal the chat beneath during drag-to-dismiss. -->
 diff --git a/app/src/test/java/org/thoughtcrime/securesms/conversation/v2/seenby/SeenByTest.kt b/app/src/test/java/org/thoughtcrime/securesms/conversation/v2/seenby/SeenByTest.kt
 new file mode 100644
-index 0000000..f55b70e
+index 0000000..459d7e4
 --- /dev/null
 +++ b/app/src/test/java/org/thoughtcrime/securesms/conversation/v2/seenby/SeenByTest.kt
-@@ -0,0 +1,72 @@
+@@ -0,0 +1,64 @@
 +/*
 + * Copyright 2026 Signal Messenger, LLC
 + * SPDX-License-Identifier: AGPL-3.0-only
@@ -1524,6 +2276,7 @@ index 0000000..f55b70e
 +            authorId = message.text("auteur"),
 +            receivedAt = message["recu"]?.jsonPrimitive?.long,
 +            statuses = message["statuts"]?.jsonObject.toStatuses(),
++            statusTimes = message["heures"]?.jsonObject.orEmpty().mapValues { it.value.jsonPrimitive.long },
 +            previousStatuses = message["versions"]?.jsonArray.orEmpty().map { it.jsonObject.toStatuses() },
 +            reactionAuthorIds = message["reactions"]?.jsonArray.orEmpty().map { it.jsonPrimitive.content }
 +          )
@@ -1533,17 +2286,8 @@ index 0000000..f55b70e
 +        id.toLong() to members.jsonArray.map { it.jsonPrimitive.content }
 +      }
 +
-+      assertEquals(case.text("nom"), expected, SeenBy.compute(setOf("alice", "bob", "carol"), messages.asReversed().asSequence(), typingAt))
++      assertEquals(case.text("nom"), expected, SeenBy.compute(setOf("alice", "bob", "carol"), messages.asReversed(), typingAt))
 +    }
-+  }
-+
-+  @Test
-+  fun `stops reading messages once everyone is placed`() {
-+    val messages = sequence {
-+      yield(SeenBy.Message(id = 2, isOutgoing = false, authorId = "alice"))
-+      error("Should not be read")
-+    }
-+    assertEquals(mapOf(2L to listOf("alice")), SeenBy.compute(setOf("alice"), messages))
 +  }
 +
 +  @Test
@@ -1560,10 +2304,10 @@ index 0000000..f55b70e
 +}
 diff --git a/app/src/test/java/org/thoughtcrime/securesms/conversation/v2/tabs/ConversationTabsTest.kt b/app/src/test/java/org/thoughtcrime/securesms/conversation/v2/tabs/ConversationTabsTest.kt
 new file mode 100644
-index 0000000..ffd0a1e
+index 0000000..b316e20
 --- /dev/null
 +++ b/app/src/test/java/org/thoughtcrime/securesms/conversation/v2/tabs/ConversationTabsTest.kt
-@@ -0,0 +1,63 @@
+@@ -0,0 +1,68 @@
 +/*
 + * Copyright 2026 Signal Messenger, LLC
 + * SPDX-License-Identifier: AGPL-3.0-only
@@ -1575,6 +2319,7 @@ index 0000000..ffd0a1e
 +import kotlinx.serialization.json.JsonElement
 +import kotlinx.serialization.json.JsonNull
 +import kotlinx.serialization.json.JsonObject
++import kotlinx.serialization.json.int
 +import kotlinx.serialization.json.jsonArray
 +import kotlinx.serialization.json.jsonObject
 +import kotlinx.serialization.json.jsonPrimitive
@@ -1602,6 +2347,9 @@ index 0000000..ffd0a1e
 +        val action: Action<String> = when (val type = step.getValue("action").jsonPrimitive.content) {
 +          "ouvrir" -> Action.Open(requireNotNull(conversation))
 +          "fermer" -> Action.Close(requireNotNull(conversation))
++          "deplacer" -> Action.Move(requireNotNull(conversation), step.getValue("position").jsonPrimitive.int)
++          "epingler" -> Action.Pin(requireNotNull(conversation))
++          "desepingler" -> Action.Unpin(requireNotNull(conversation))
 +          "suivant" -> Action.Next
 +          "precedent" -> Action.Previous
 +          else -> error("Unknown action $type")
@@ -1623,7 +2371,68 @@ index 0000000..ffd0a1e
 +    val active: JsonElement = getValue("actif")
 +    return State(
 +      tabs = getValue("onglets").jsonArray.map { it.jsonPrimitive.content },
-+      active = if (active is JsonNull) null else active.jsonPrimitive.content
++      active = if (active is JsonNull) null else active.jsonPrimitive.content,
++      pinned = get("epingles")?.jsonArray?.map { it.jsonPrimitive.content }.orEmpty()
 +    )
 +  }
 +}
+diff --git a/feature/app-settings/src/main/java/org/signal/appsettings/home/AppSettingsEvent.kt b/feature/app-settings/src/main/java/org/signal/appsettings/home/AppSettingsEvent.kt
+index 24122f7..13e02ec 100644
+--- a/feature/app-settings/src/main/java/org/signal/appsettings/home/AppSettingsEvent.kt
++++ b/feature/app-settings/src/main/java/org/signal/appsettings/home/AppSettingsEvent.kt
+@@ -73,6 +73,9 @@ sealed interface AppSettingsEvent {
+   /** The user tapped the invite your friends row. */
+   data object InviteClicked : AppSettingsEvent
+ 
++  /** The user tapped the Signalz row. */
++  data object SignalzClicked : AppSettingsEvent
++
+   /** The user tapped the labs row. */
+   data object LabsClicked : AppSettingsEvent
+ 
+diff --git a/feature/app-settings/src/main/java/org/signal/appsettings/home/AppSettingsScreen.kt b/feature/app-settings/src/main/java/org/signal/appsettings/home/AppSettingsScreen.kt
+index 707dec9..e9ab063 100644
+--- a/feature/app-settings/src/main/java/org/signal/appsettings/home/AppSettingsScreen.kt
++++ b/feature/app-settings/src/main/java/org/signal/appsettings/home/AppSettingsScreen.kt
+@@ -76,6 +76,7 @@ object AppSettingsTestTags {
+   const val ROW_HELP = "row-help"
+   const val ROW_INVITE = "row-invite"
+   const val ROW_LABS = "row-labs"
++  const val ROW_SIGNALZ = "row-signalz"
+   const val ROW_INTERNAL = "row-internal"
+ }
+ 
+@@ -335,6 +336,18 @@ fun AppSettingsScreen(
+           )
+         }
+ 
++        // SIGNALZ: the features added by Signalz
++        item {
++          Rows.TextRow(
++            text = "Signalz",
++            icon = SignalIcons.Favorite.painter,
++            onClick = { onEvent(AppSettingsEvent.SignalzClicked) },
++            modifier = Modifier
++              .selectionHighlight(selectedRoute is AppSettingsRoute.Signalz)
++              .testTag(AppSettingsTestTags.ROW_SIGNALZ)
++          )
++        }
++
+         // MOLLY: remove "Invite your friends"
+ 
+         if (state.showInternalPreferences) {
+diff --git a/feature/app-settings/src/main/java/org/signal/appsettings/routes/AppSettingsRoute.kt b/feature/app-settings/src/main/java/org/signal/appsettings/routes/AppSettingsRoute.kt
+index 546942f..b36d80e 100644
+--- a/feature/app-settings/src/main/java/org/signal/appsettings/routes/AppSettingsRoute.kt
++++ b/feature/app-settings/src/main/java/org/signal/appsettings/routes/AppSettingsRoute.kt
+@@ -124,6 +124,10 @@ sealed interface AppSettingsRoute : Parcelable, DetailNavKey {
+   @Serializable
+   data object AppUpdates : AppSettingsRoute
+ 
++  // SIGNALZ: the features added by Signalz
++  @Serializable
++  data object Signalz : AppSettingsRoute
++
+   @Serializable
+   @Parcelize
+   sealed interface StoriesRoute : AppSettingsRoute {

@@ -6,6 +6,8 @@ source "$(dirname "$0")/commun.sh"
 dossier="$(realpath "${1:-$SOURCE}")"
 charger_outils "$dossier"
 cd "$dossier"
+# Types des textes : un texte ajouté au patch n'existe qu'après cette génération
+pnpm run build:icu-types
 pnpm run check:types
 if [ "$dossier" = "$SOURCE" ]; then
   # Style : seulement pour la copie de travail, les règles de Signal changent
@@ -27,6 +29,8 @@ preparation="$(grep -o 'ts/test-node/setup[^ ]*' package.json | head -1)"
 SIGNALZ_RULES="$REGLES" NODE_ENV=test NODE_OPTIONS='--import=tsx' LANG=en-us timeout 120 pnpm exec electron-mocha \
   --timeout 10000 --extension ts,tsx,js,mjs \
   --file "$preparation" ts/test-node/util/seenBy_test.node.ts ts/test-node/util/conversationTabs_test.node.ts
+# Les classes Tailwind ne sont générées qu'à partir du code : à refaire après un changement
+pnpm run build:styles:prod
 pnpm run build:rolldown:prod
 # Lui aussi change de nom (.mjs, puis .mts en 8.39)
 separateur="$(grep -o 'scripts/mocha-separator[^ ]*' package.json | head -1)"

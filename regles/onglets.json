@@ -1,5 +1,5 @@
 {
-  "aPropos": "Règles communes aux versions PC et Android : les onglets de conversations. Un état est la liste des onglets, de gauche à droite, et l'onglet actif (null s'il n'y en a pas). Actions : ouvrir (une conversation, depuis la liste ou une notification), fermer, suivant, precedent. Chaque étape donne l'état attendu après l'action. Un nouveau cas doit passer dans les deux versions.",
+  "aPropos": "Règles communes aux versions PC et Android : les onglets de conversations. Un état est la liste des onglets, de gauche à droite, l'onglet actif (null s'il n'y en a pas) et les onglets épinglés (absents = aucun), toujours en tête de liste. Actions : ouvrir (une conversation, depuis la liste ou une notification), fermer, suivant, precedent, deplacer (une conversation vers une position, comptée depuis 0 dans la liste finale ; un onglet reste dans son groupe, épinglé ou non), epingler (l'onglet va à la fin des épinglés), desepingler (il va en tête des non épinglés). Chaque étape donne l'état attendu après l'action. Un nouveau cas doit passer dans les deux versions.",
   "cas": [
     {
       "nom": "ouvrir une conversation ajoute son onglet à la fin et l'active",
@@ -75,6 +75,73 @@
       "depart": { "onglets": ["a", "b", "c"], "actif": null },
       "etapes": [
         { "action": "precedent", "onglets": ["a", "b", "c"], "actif": "c" }
+      ]
+    },
+    {
+      "nom": "déplacer un onglet vers la droite ou la gauche garde l'onglet actif",
+      "depart": { "onglets": ["a", "b", "c"], "actif": "b" },
+      "etapes": [
+        { "action": "deplacer", "conversation": "a", "position": 2, "onglets": ["b", "c", "a"], "actif": "b" },
+        { "action": "deplacer", "conversation": "a", "position": 0, "onglets": ["a", "b", "c"], "actif": "b" },
+        { "action": "deplacer", "conversation": "c", "position": 1, "onglets": ["a", "c", "b"], "actif": "b" }
+      ]
+    },
+    {
+      "nom": "déplacer l'onglet actif le garde actif",
+      "depart": { "onglets": ["a", "b", "c"], "actif": "a" },
+      "etapes": [
+        { "action": "deplacer", "conversation": "a", "position": 1, "onglets": ["b", "a", "c"], "actif": "a" },
+        { "action": "suivant", "onglets": ["b", "a", "c"], "actif": "c" }
+      ]
+    },
+    {
+      "nom": "une position hors de la liste s'arrête au bord",
+      "depart": { "onglets": ["a", "b", "c"], "actif": "a" },
+      "etapes": [
+        { "action": "deplacer", "conversation": "a", "position": 5, "onglets": ["b", "c", "a"], "actif": "a" },
+        { "action": "deplacer", "conversation": "a", "position": -1, "onglets": ["a", "b", "c"], "actif": "a" }
+      ]
+    },
+    {
+      "nom": "déplacer une conversation sans onglet ne change rien",
+      "depart": { "onglets": ["a", "b"], "actif": "a" },
+      "etapes": [
+        { "action": "deplacer", "conversation": "z", "position": 0, "onglets": ["a", "b"], "actif": "a" }
+      ]
+    },
+    {
+      "nom": "épingler met l'onglet à la fin des épinglés, désépingler en tête des autres",
+      "depart": { "onglets": ["a", "b", "c"], "actif": "c" },
+      "etapes": [
+        { "action": "epingler", "conversation": "b", "onglets": ["b", "a", "c"], "actif": "c", "epingles": ["b"] },
+        { "action": "epingler", "conversation": "c", "onglets": ["b", "c", "a"], "actif": "c", "epingles": ["b", "c"] },
+        { "action": "desepingler", "conversation": "b", "onglets": ["c", "b", "a"], "actif": "c", "epingles": ["c"] }
+      ]
+    },
+    {
+      "nom": "épingler un onglet épinglé, désépingler un autre ou viser une conversation sans onglet ne change rien",
+      "depart": { "onglets": ["a", "b"], "actif": "a", "epingles": ["a"] },
+      "etapes": [
+        { "action": "epingler", "conversation": "a", "onglets": ["a", "b"], "actif": "a", "epingles": ["a"] },
+        { "action": "desepingler", "conversation": "b", "onglets": ["a", "b"], "actif": "a", "epingles": ["a"] },
+        { "action": "epingler", "conversation": "z", "onglets": ["a", "b"], "actif": "a", "epingles": ["a"] }
+      ]
+    },
+    {
+      "nom": "un onglet déplacé reste dans son groupe",
+      "depart": { "onglets": ["p", "q", "a", "b"], "actif": "a", "epingles": ["p", "q"] },
+      "etapes": [
+        { "action": "deplacer", "conversation": "p", "position": 3, "onglets": ["q", "p", "a", "b"], "actif": "a", "epingles": ["q", "p"] },
+        { "action": "deplacer", "conversation": "b", "position": 0, "onglets": ["q", "p", "b", "a"], "actif": "a", "epingles": ["q", "p"] }
+      ]
+    },
+    {
+      "nom": "une conversation ouverte s'ajoute après les épinglés, et fermer un épinglé le retire",
+      "depart": { "onglets": ["p", "a"], "actif": "p", "epingles": ["p"] },
+      "etapes": [
+        { "action": "ouvrir", "conversation": "c", "onglets": ["p", "a", "c"], "actif": "c", "epingles": ["p"] },
+        { "action": "suivant", "onglets": ["p", "a", "c"], "actif": "p", "epingles": ["p"] },
+        { "action": "fermer", "conversation": "p", "onglets": ["a", "c"], "actif": "a", "epingles": [] }
       ]
     },
     {

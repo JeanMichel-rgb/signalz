@@ -16,7 +16,7 @@ scripts/lancer.sh
 
 Au premier lancement, associer l'appli depuis le téléphone : Signal > Paramètres > Appareils associés. Le Signal habituel reste installé à part, avec son propre profil.
 
-Onglets : ouvrir une conversation lui crée un onglet au-dessus de la discussion. Ctrl+Tab et Ctrl+Maj+Tab (ou Ctrl+Page suivante / précédente) passent de l'un à l'autre, Ctrl+W ferme l'onglet actif, un clic du milieu ferme celui survolé. Ctrl+Maj+H, ou le bouton à gauche des onglets, masque la liste des conversations. Alt+↑ et Alt+↓ parcourent toujours la liste.
+Onglets : ouvrir une conversation lui crée un onglet au-dessus de la discussion. Ctrl+Tab et Ctrl+Maj+Tab (ou Ctrl+Page suivante / précédente) passent de l'un à l'autre, Ctrl+W ferme l'onglet actif, un clic du milieu ferme celui survolé. On les réorganise en les glissant à la souris, ou avec Ctrl+Maj+Page précédente / suivante pour l'onglet actif. Comme dans un navigateur, ils se partagent la largeur et rétrécissent jusqu'à la seule photo quand ils sont nombreux. Ctrl+T ouvre une fenêtre pour choisir une conversation en tapant son nom (Échap la ferme) ; il remplace la « navigation par section » de Signal, toujours sur Ctrl+F6. Ctrl+Alt+P, ou le clic droit sur un onglet, l'épingle ou le désépingle : les onglets épinglés passent en tête et n'affichent que la photo. Ctrl+Maj+H, ou le bouton à gauche des onglets, masque la liste des conversations. Alt+↑ et Alt+↓ parcourent toujours la liste.
 
 ## Android
 
@@ -26,7 +26,11 @@ scripts/construire-android.sh     # versions/signalz.apk
 scripts/deployer-android.sh       # téléphone branché, débogage USB activé
 ```
 
-L'appli s'installe à côté de Signal. Au premier lancement, l'**associer à un compte existant**, sans y enregistrer son numéro (cela déconnecterait Signal). Toucher une photo affiche le nom. Les onglets sont dans un bandeau sous le titre : le toucher ouvre, la croix ou un appui long ferme, glisser sur le bandeau change d'onglet. La version Android suit la version PC : voir `PROTOCOLES.md`.
+L'appli s'installe à côté de Signal. Au premier lancement, l'**associer à un compte existant**, sans y enregistrer son numéro (cela déconnecterait Signal). Toucher une photo affiche le nom. Les onglets sont dans un bandeau sous le titre : le toucher ouvre, la croix ferme l'onglet actif, un appui long puis glisser le déplace, un appui long sans bouger ouvre son menu (épingler, fermer), le « + » ouvre une conversation par son nom, glisser sur le bandeau change d'onglet. La version Android suit la version PC : voir `PROTOCOLES.md`.
+
+Mises à jour : le téléphone télécharge chaque nouvelle version en Wi-Fi et propose de l'installer. La première installation se fait à la main, avec l'APK de la [dernière release](https://github.com/JeanMichel-rgb/signalz/releases/latest).
+
+Paramètres : une page « Signalz » dans les paramètres de Signal (PC) et de Molly (Android) active ou désactive « Vu par » et les onglets. Sur Android, le changement vaut à partir de la prochaine conversation ouverte.
 
 ## Limites
 

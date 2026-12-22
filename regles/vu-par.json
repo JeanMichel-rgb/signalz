@@ -1,5 +1,5 @@
 {
-  "aPropos": "Règles communes aux versions PC et Android : qui a vu quoi. Membres du groupe : alice, bob, carol. Messages du plus ancien au plus récent. Statuts : Pending, Failed, Sent, Delivered, Read, Viewed, Skipped. Un nouveau cas doit passer dans les deux versions.",
+  "aPropos": "Règles communes aux versions PC et Android : qui a vu quoi. Membres du groupe : alice, bob, carol. Messages du plus ancien au plus récent. Statuts : Pending, Failed, Sent, Delivered, Read, Viewed, Skipped ; « heures » : heure du statut actuel (celle de l'accusé). « recu », « saisie » et « heures » sont des heures comparables entre elles. Un nouveau cas doit passer dans les deux versions.",
   "cas": [
     {
       "nom": "place chaque membre une fois, au message le plus récent qu'il a lu",
@@ -58,6 +58,33 @@
       ],
       "saisie": { "alice": 20, "bob": 20, "carol": 20 },
       "attendu": {}
+    },
+    {
+      "nom": "place qui a lu un de mes messages au dernier message reçu à l'heure de la lecture",
+      "messages": [
+        { "id": 1, "type": "outgoing", "recu": 10, "statuts": { "alice": "Read", "bob": "Read", "carol": "Read" }, "heures": { "alice": 25, "bob": 15 } },
+        { "id": 2, "type": "outgoing", "recu": 20, "statuts": { "alice": "Delivered", "bob": "Delivered", "carol": "Sent" } },
+        { "id": 3, "type": "incoming", "recu": 30 }
+      ],
+      "attendu": { "2": ["alice"], "1": ["bob", "carol"] }
+    },
+    {
+      "nom": "ignore l'heure d'un « vu », qui peut venir de la galerie",
+      "messages": [
+        { "id": 1, "type": "outgoing", "recu": 10, "statuts": { "carol": "Viewed" }, "heures": { "carol": 35 } },
+        { "id": 2, "type": "incoming", "recu": 20 }
+      ],
+      "attendu": { "1": ["carol"] }
+    },
+    {
+      "nom": "garde la plus récente de l'heure de lecture et de l'heure de saisie",
+      "messages": [
+        { "id": 1, "type": "outgoing", "recu": 10, "statuts": { "alice": "Read", "bob": "Read" }, "heures": { "alice": 15, "bob": 25 } },
+        { "id": 2, "type": "incoming", "recu": 20 },
+        { "id": 3, "type": "incoming", "recu": 30 }
+      ],
+      "saisie": { "alice": 25, "bob": 15 },
+      "attendu": { "2": ["alice", "bob"] }
     },
     {
       "nom": "se souvient de qui a lu un message avant sa modification",

@@ -13,7 +13,7 @@ port=5580
 adb() { "$sdk/platform-tools/adb" -s "emulator-$port" "$@"; }
 if adb get-state > /dev/null 2>&1; then echo "emulator-$port tourne déjà" >&2; exit 1; fi
 
-gradle_molly -I "$RACINE/scripts/test-affichage.gradle" :app:assembleProdStoreDebug :app:assembleProdStoreDebugAndroidTest
+gradle_molly -I "$RACINE/scripts/test-affichage.gradle" :app:assembleProdWebsiteDebug :app:assembleProdWebsiteDebugAndroidTest
 # Gradle et l'émulateur ne tiennent pas ensemble en mémoire : arrêter celui de ce projet (JDK dans outils/)
 java_du_projet="^$RACINE/outils/jdk-21/bin/java "
 pkill -f "$java_du_projet" || true
@@ -32,10 +32,11 @@ done
 [ "$i" -lt 90 ] || { echo "L'émulateur ne démarre pas" >&2; tail -20 "$journal" >&2; exit 1; }
 
 sorties="$MOLLY/app/build/outputs/apk"
-adb install -r -g "$(ls "$sorties"/prodStore/debug/*.apk)"
-adb install -r -g "$(ls "$sorties"/androidTest/prodStore/debug/*.apk)"
+adb install -r -g "$(ls "$sorties"/prodWebsite/debug/*.apk)"
+adb install -r -g "$(ls "$sorties"/androidTest/prodWebsite/debug/*.apk)"
 echec=0
-for cas in "$seen_by#followsTheLastMessageSeenByEachMember" "$seen_by#showsNothingInDirectConversations" \
+for cas in "$seen_by#followsTheLastMessageSeenByEachMember" "$seen_by#showsThePhotoAgainAfterReopening" \
+  "$seen_by#showsNothingInDirectConversations" \
   "$tests.tabs.ConversationTabsInstrumentationTest#opensSwitchesAndClosesConversations"; do
   adb shell pm clear "$appli" > /dev/null
   # « am instrument » réussit même si le test échoue

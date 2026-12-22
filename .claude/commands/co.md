@@ -4,7 +4,7 @@ argument-hint: "[précision sur le message de commit]"
 allowed-tools: Bash(git status:*), Bash(git diff:*), Bash(git log:*), Bash(git add:*), Bash(git commit:*), Bash(git push:*)
 ---
 
-Applique le raccourci **copush** de `PROTOCOLES.md` : committer les changements en cours et pousser `main`. Lancer `/copush` vaut demande explicite de pousser.
+Applique le raccourci **copush** de `PROTOCOLES.md` : committer les changements en cours et pousser `main`. Lancer `/co` vaut demande explicite de pousser.
 
 Précision éventuelle de l'utilisateur : $ARGUMENTS
 

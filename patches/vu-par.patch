@@ -1,3 +1,88 @@
+diff --git a/_locales/en/messages.json b/_locales/en/messages.json
+index 19ccc0e..de685d4 100644
+--- a/_locales/en/messages.json
++++ b/_locales/en/messages.json
+@@ -711,6 +711,42 @@
+     "messageformat": "Unpin chat",
+     "description": "Undoes Archive Conversation action, and unpins the conversation from the top of the conversation list"
+   },
++  "icu:Signalz--settings": {
++    "messageformat": "Signalz",
++    "description": "Title of the settings page for the features added by Signalz"
++  },
++  "icu:Signalz--seen-by--title": {
++    "messageformat": "Seen by",
++    "description": "Signalz setting: the photos under messages"
++  },
++  "icu:Signalz--seen-by--description": {
++    "messageformat": "In groups, each member's photo appears under the last message they have seen",
++    "description": "Signalz setting: the photos under messages"
++  },
++  "icu:Signalz--tabs--title": {
++    "messageformat": "Chat tabs",
++    "description": "Signalz setting: chats as tabs"
++  },
++  "icu:Signalz--tabs--description": {
++    "messageformat": "Chats open as tabs, as in a web browser: Ctrl+T, Ctrl+Tab, Ctrl+W, Ctrl+Alt+P to pin",
++    "description": "Signalz setting: chats as tabs"
++  },
++  "icu:Signalz--pin-tab": {
++    "messageformat": "Pin tab",
++    "description": "Context menu of a chat tab"
++  },
++  "icu:Signalz--unpin-tab": {
++    "messageformat": "Unpin tab",
++    "description": "Context menu of a chat tab"
++  },
++  "icu:Signalz--open-chat": {
++    "messageformat": "Open a chat",
++    "description": "Title of the dialog opened with Ctrl+T"
++  },
++  "icu:Signalz--open-chat-placeholder": {
++    "messageformat": "Name of the chat",
++    "description": "Search field of the dialog opened with Ctrl+T"
++  },
+   "icu:pinnedConversations--max": {
+     "messageformat": "You can only pin up to {maxPinnedConversations, plural, one {# chat} other {# chats}}",
+     "description": "Shown in a toast when a user attempts to pin more than the maximum number of chats"
+diff --git a/_locales/fr/messages.json b/_locales/fr/messages.json
+index a6b8710..52adc39 100644
+--- a/_locales/fr/messages.json
++++ b/_locales/fr/messages.json
+@@ -524,6 +524,33 @@
+   "icu:unpinConversation": {
+     "messageformat": "Détacher la conversation"
+   },
++  "icu:Signalz--settings": {
++    "messageformat": "Signalz"
++  },
++  "icu:Signalz--seen-by--title": {
++    "messageformat": "Vu par"
++  },
++  "icu:Signalz--seen-by--description": {
++    "messageformat": "Dans les groupes, la photo de chaque membre s'affiche sous le dernier message qu'il a vu"
++  },
++  "icu:Signalz--tabs--title": {
++    "messageformat": "Onglets de conversations"
++  },
++  "icu:Signalz--tabs--description": {
++    "messageformat": "Les conversations s'ouvrent dans des onglets, comme dans un navigateur : Ctrl+T, Ctrl+Tab, Ctrl+W, Ctrl+Alt+P pour épingler"
++  },
++  "icu:Signalz--pin-tab": {
++    "messageformat": "Épingler l'onglet"
++  },
++  "icu:Signalz--unpin-tab": {
++    "messageformat": "Désépingler l'onglet"
++  },
++  "icu:Signalz--open-chat": {
++    "messageformat": "Ouvrir une conversation"
++  },
++  "icu:Signalz--open-chat-placeholder": {
++    "messageformat": "Nom de la conversation"
++  },
+   "icu:pinnedConversations--max": {
+     "messageformat": "{maxPinnedConversations, plural, one {Vous ne pouvez pas épingler plus de {maxPinnedConversations,number} conversation} other {Vous ne pouvez pas épingler plus de {maxPinnedConversations,number} conversations}}"
+   },
 diff --git a/ts/components/ChatsTab.dom.stories.tsx b/ts/components/ChatsTab.dom.stories.tsx
 index 9b2036f..56fa207 100644
 --- a/ts/components/ChatsTab.dom.stories.tsx
@@ -17,10 +102,10 @@ index 9b2036f..56fa207 100644
      renderLeftPane: () => <>{null}</>,
      renderMiniPlayer: () => <>{null}</>,
 diff --git a/ts/components/ChatsTab.dom.tsx b/ts/components/ChatsTab.dom.tsx
-index a667b7e..49e0e3a 100644
+index a667b7e..63f47db 100644
 --- a/ts/components/ChatsTab.dom.tsx
 +++ b/ts/components/ChatsTab.dom.tsx
-@@ -7,16 +7,19 @@ import type { LocalizerType } from '../types/I18N.std.ts';
+@@ -7,16 +7,20 @@ import type { LocalizerType } from '../types/I18N.std.ts';
  import type { NavTabPanelProps } from './NavTabs.dom.tsx';
  import { WhatsNewLink } from './WhatsNewLink.dom.tsx';
  import type { SmartConversationViewProps } from '../state/smart/ConversationView.preload.tsx';
@@ -36,11 +121,12 @@ index a667b7e..49e0e3a 100644
    hasFailedStorySends: boolean;
    navTabsCollapsed: boolean;
    onToggleNavTabsCollapse: (navTabsCollapsed: boolean) => void;
-+  renderConversationTabs: () => JSX.Element;
++  // Left out when Signalz tabs are turned off
++  renderConversationTabs: (() => JSX.Element) | undefined;
    renderConversationView: (props: SmartConversationViewProps) => JSX.Element;
    renderLeftPane: (props: NavTabPanelProps) => JSX.Element;
    renderMiniPlayer: (options: { shouldFlow: boolean }) => JSX.Element;
-@@ -26,12 +29,14 @@ export type ChatsTabProps = Readonly<{
+@@ -26,12 +30,14 @@ export type ChatsTabProps = Readonly<{
  
  export function ChatsTab({
    otherTabsUnreadCount,
@@ -55,7 +141,7 @@ index a667b7e..49e0e3a 100644
    renderConversationView,
    renderLeftPane,
    renderMiniPlayer,
-@@ -40,7 +45,10 @@ export function ChatsTab({
+@@ -40,7 +46,10 @@ export function ChatsTab({
  }: ChatsTabProps): JSX.Element {
    return (
      <>
@@ -67,7 +153,7 @@ index a667b7e..49e0e3a 100644
          {renderLeftPane({
            otherTabsUnreadCount,
            collapsed: navTabsCollapsed,
-@@ -49,34 +57,42 @@ export function ChatsTab({
+@@ -49,34 +58,42 @@ export function ChatsTab({
            onToggleCollapse: onToggleNavTabsCollapse,
          })}
        </div>
@@ -99,7 +185,7 @@ index a667b7e..49e0e3a 100644
 +      <div
 +        className={classNames('Inbox__conversation-stack', tw('flex flex-col'))}
 +      >
-+        {renderConversationTabs()}
++        {renderConversationTabs?.()}
 +        <div className={tw('relative min-h-0 flex-1')}>
 +          <div id="toast" />
 +          {selectedConversationId ? (
@@ -137,6 +223,69 @@ index a667b7e..49e0e3a 100644
        </div>
      </>
    );
+diff --git a/ts/components/Preferences.dom.stories.tsx b/ts/components/Preferences.dom.stories.tsx
+index d54c94e..d582375 100644
+--- a/ts/components/Preferences.dom.stories.tsx
++++ b/ts/components/Preferences.dom.stories.tsx
+@@ -624,6 +624,7 @@ export default {
+     renderNotificationProfilesCreateFlow,
+     renderNotificationProfilesHome,
+     renderProfileEditor,
++    renderSignalzSettings: () => <div />,
+     renderToastManager,
+     renderUpdateDialog,
+     renderPreferencesBlockedPage,
+diff --git a/ts/components/Preferences.dom.tsx b/ts/components/Preferences.dom.tsx
+index 5447c72..7a8457e 100644
+--- a/ts/components/Preferences.dom.tsx
++++ b/ts/components/Preferences.dom.tsx
+@@ -254,6 +254,7 @@ type PropsFunctionType = {
+     props: SmartNotificationProfilesProps
+   ) => JSX.Element;
+   renderProfileEditor: () => JSX.Element;
++  renderSignalzSettings: () => JSX.Element;
+   renderToastManager: (
+     _: Readonly<{ containerWidthBreakpoint: WidthBreakpoint }>
+   ) => JSX.Element;
+@@ -597,6 +598,7 @@ export function Preferences({
+   renderNotificationProfilesCreateFlow,
+   renderNotificationProfilesHome,
+   renderProfileEditor,
++  renderSignalzSettings,
+   renderToastManager,
+   renderUpdateDialog,
+   renderPreferencesBlockedPage,
+@@ -1438,6 +1440,15 @@ export function Preferences({
+         <AxoPanel.Content>{pageContents}</AxoPanel.Content>
+       </AxoPanel.Root>
+     );
++  } else if (settingsLocation.page === SettingsPage.Signalz) {
++    content = (
++      <AxoPanel.Root>
++        <AxoPanel.Header>
++          <AxoPanel.Label>{i18n('icu:Signalz--settings')}</AxoPanel.Label>
++        </AxoPanel.Header>
++        <AxoPanel.Content>{renderSignalzSettings()}</AxoPanel.Content>
++      </AxoPanel.Root>
++    );
+   } else if (settingsLocation.page === SettingsPage.Calls) {
+     const pageContents = (
+       <AxoList.Group>
+@@ -2719,6 +2730,14 @@ export function Preferences({
+                   setSettingsLocation({ page: SettingsPage.Backups })
+                 }
+               />
++              <PreferencesButton
++                symbol="star"
++                label={i18n('icu:Signalz--settings')}
++                current={settingsLocation.page === SettingsPage.Signalz}
++                onClick={() =>
++                  setSettingsLocation({ page: SettingsPage.Signalz })
++                }
++              />
+               {isInternalUser ? (
+                 <PreferencesButton
+                   symbol="bolt"
 diff --git a/ts/models/conversations.preload.ts b/ts/models/conversations.preload.ts
 index 0c8a2b8..6070776 100644
 --- a/ts/models/conversations.preload.ts
@@ -234,7 +383,7 @@ index 0000000..a75a4a9
 +  }
 +);
 diff --git a/ts/state/smart/ChatsTab.preload.tsx b/ts/state/smart/ChatsTab.preload.tsx
-index 54f89c5..45e0473 100644
+index 54f89c5..6837351 100644
 --- a/ts/state/smart/ChatsTab.preload.tsx
 +++ b/ts/state/smart/ChatsTab.preload.tsx
 @@ -6,6 +6,7 @@ import { useSelector } from 'react-redux';
@@ -266,17 +415,22 @@ index 54f89c5..45e0473 100644
  function renderConversationView(props: SmartConversationViewProps) {
    return <SmartConversationView {...props} />;
  }
-@@ -45,6 +51,9 @@ function renderMiniPlayer(options: { shouldFlow: boolean }) {
+@@ -45,6 +51,14 @@ function renderMiniPlayer(options: { shouldFlow: boolean }) {
  export const SmartChatsTab = memo(function SmartChatsTab() {
    const i18n = useSelector(getIntl);
    const navTabsCollapsed = useSelector(getNavTabsCollapsed);
++  // Without tabs, nothing could show the list again
++  const tabsEnabled = useSelector(
++    (state: StateType) => getItems(state).signalzTabsEnabled ?? true
++  );
 +  const conversationListHidden = useSelector(
-+    (state: StateType) => getItems(state).conversationListHidden ?? false
++    (state: StateType) =>
++      tabsEnabled && (getItems(state).conversationListHidden ?? false)
 +  );
    const hasFailedStorySends = useSelector(getHasAnyFailedStorySends);
    const hasPendingUpdate = useSelector(getHasPendingUpdate);
    const otherTabsUnreadCount = useSelector(getOtherTabsUnreadCount);
-@@ -123,12 +132,14 @@ export const SmartChatsTab = memo(function SmartChatsTab() {
+@@ -123,12 +137,14 @@ export const SmartChatsTab = memo(function SmartChatsTab() {
    return (
      <ChatsTab
        otherTabsUnreadCount={otherTabsUnreadCount}
@@ -287,37 +441,209 @@ index 54f89c5..45e0473 100644
        hasPendingUpdate={hasPendingUpdate}
        navTabsCollapsed={navTabsCollapsed}
        onToggleNavTabsCollapse={toggleNavTabsCollapse}
-+      renderConversationTabs={renderConversationTabs}
++      renderConversationTabs={tabsEnabled ? renderConversationTabs : undefined}
        renderConversationView={renderConversationView}
        renderLeftPane={renderLeftPane}
        renderMiniPlayer={renderMiniPlayer}
 diff --git a/ts/state/smart/ConversationTabs.preload.tsx b/ts/state/smart/ConversationTabs.preload.tsx
 new file mode 100644
-index 0000000..8eb09d4
+index 0000000..69af0d6
 --- /dev/null
 +++ b/ts/state/smart/ConversationTabs.preload.tsx
-@@ -0,0 +1,220 @@
+@@ -0,0 +1,563 @@
 +// Copyright 2026 Signal Messenger, LLC
 +// SPDX-License-Identifier: AGPL-3.0-only
 +
-+import { memo, useCallback, useEffect, useEffectEvent, useMemo } from 'react';
-+import type { JSX, MouseEvent } from 'react';
++import {
++  memo,
++  useCallback,
++  useEffect,
++  useEffectEvent,
++  useMemo,
++  useRef,
++  useState,
++} from 'react';
++import type { DragEvent, JSX, MouseEvent } from 'react';
 +import { useSelector } from 'react-redux';
++
++import { AxoContextMenu } from '@signalapp/axo/AxoContextMenu';
++import { AxoDialog } from '@signalapp/axo/AxoDialog';
++import { AxoSearchField } from '@signalapp/axo/AxoSearchField';
 +
 +import { Avatar, AvatarSize } from '../../components/Avatar.dom.tsx';
 +import { AxoIconButton } from '@signalapp/axo/AxoIconButton';
 +import { tw } from '@signalapp/axo/tw';
 +import { useHasAnyOverlay } from '../../hooks/useKeyboardShortcuts.dom.tsx';
++import type { ConversationType } from '../ducks/conversations.preload.ts';
++import type { LocalizerType } from '../../types/Util.std.ts';
 +import type { ConversationTabsAction } from '../../util/conversationTabs.std.ts';
 +import { applyConversationTabsAction } from '../../util/conversationTabs.std.ts';
++import { filterAndSortConversations } from '../../util/filterAndSortConversations.std.ts';
 +import { useConversationsActions } from '../ducks/conversations.preload.ts';
 +import { useItemsActions } from '../ducks/items.preload.ts';
-+import { getConversationLookup } from '../selectors/conversations.dom.ts';
++import {
++  getAllComposableConversations,
++  getConversationLookup,
++} from '../selectors/conversations.dom.ts';
 +import { getItems } from '../selectors/items.dom.ts';
 +import { getSelectedConversationId } from '../selectors/nav.std.ts';
-+import { getIntl } from '../selectors/user.std.ts';
++import { getIntl, getRegionCode } from '../selectors/user.std.ts';
 +
 +const NO_TABS: ReadonlyArray<string> = [];
++// Only tabs can be dropped between tabs
++const DRAG_TYPE = 'application/x-signalz-conversation-tab';
++// Enough to find a chat by typing its name
++const MAX_RESULTS = 50;
++
++function TabAvatar({
++  conversation,
++  i18n,
++}: {
++  conversation: ConversationType;
++  i18n: LocalizerType;
++}): JSX.Element {
++  return (
++    <Avatar
++      avatarPlaceholderGradient={conversation.avatarPlaceholderGradient}
++      avatarUrl={conversation.avatarUrl}
++      badge={undefined}
++      color={conversation.color}
++      conversationType={conversation.type}
++      hasAvatar={conversation.hasAvatar}
++      i18n={i18n}
++      phoneNumber={conversation.phoneNumber}
++      profileName={conversation.profileName}
++      size={AvatarSize.TWENTY}
++      title={conversation.title}
++    />
++  );
++}
++
++// Ctrl+T, as a new tab in a web browser: type a name, Enter opens the chat
++function OpenConversationDialog({
++  i18n,
++  onClose,
++  onOpen,
++}: {
++  i18n: LocalizerType;
++  onClose: () => void;
++  onOpen: (conversationId: string) => void;
++}): JSX.Element {
++  const conversations = useSelector(getAllComposableConversations);
++  const regionCode = useSelector(getRegionCode);
++  const [searchTerm, setSearchTerm] = useState('');
++  const [highlighted, setHighlighted] = useState(0);
++  const results = useMemo(
++    () =>
++      filterAndSortConversations(conversations, searchTerm, regionCode).slice(
++        0,
++        MAX_RESULTS
++      ),
++    [conversations, searchTerm, regionCode]
++  );
++  const current = Math.min(highlighted, results.length - 1);
++
++  // The closing of a previous dialog may give the focus back to the page
++  // just after this one took it: typing must still go to the search field
++  const inputRef = useRef<HTMLInputElement>(null);
++  useEffect(() => {
++    const frame = requestAnimationFrame(() => inputRef.current?.focus());
++    return () => cancelAnimationFrame(frame);
++  }, []);
++
++  // Arrows and Enter in the search field choose a chat
++  const onKeydown = useEffectEvent((event: KeyboardEvent) => {
++    const input = inputRef.current;
++    if (input && event.target !== input) {
++      if (event.key.length === 1 && !event.ctrlKey && !event.metaKey) {
++        input.focus();
++      }
++      return;
++    }
++    if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
++      event.preventDefault();
++      const step = event.key === 'ArrowDown' ? 1 : -1;
++      setHighlighted(
++        (current + step + results.length) % Math.max(results.length, 1)
++      );
++    } else if (event.key === 'Enter' && results[current]) {
++      event.preventDefault();
++      onOpen(results[current].id);
++    }
++  });
++  useEffect(() => {
++    const listener = (event: KeyboardEvent) => onKeydown(event);
++    window.addEventListener('keydown', listener);
++    return () => window.removeEventListener('keydown', listener);
++  }, []);
++
++  return (
++    <AxoDialog.Root
++      open
++      onOpenChange={open => {
++        if (!open) {
++          onClose();
++        }
++      }}
++    >
++      <AxoDialog.Content size="sm" escape="cancel-is-noop">
++        <AxoDialog.Header>
++          <AxoDialog.Title>{i18n('icu:Signalz--open-chat')}</AxoDialog.Title>
++          <AxoDialog.Close />
++        </AxoDialog.Header>
++        <AxoDialog.Search>
++          <AxoSearchField.Root
++            value={searchTerm}
++            onValueChange={value => {
++              setSearchTerm(value);
++              setHighlighted(0);
++            }}
++          >
++            <AxoSearchField.Icon />
++            <AxoSearchField.Input
++              ref={inputRef}
++              placeholder={i18n('icu:Signalz--open-chat-placeholder')}
++              autoFocus
++            />
++            <AxoSearchField.Clear />
++          </AxoSearchField.Root>
++        </AxoDialog.Search>
++        <AxoDialog.Body>
++          <div
++            className={tw('flex h-80 flex-col')}
++            role="listbox"
++            aria-label={i18n('icu:Signalz--open-chat')}
++            data-testid="OpenConversationDialog"
++          >
++            {results.map((conversation, index) => (
++              <button
++                key={conversation.id}
++                type="button"
++                role="option"
++                aria-label={conversation.title}
++                aria-selected={index === current}
++                className={tw(
++                  'flex items-center gap-2 rounded-lg px-2 py-1.5 text-start type-body-medium',
++                  index === current && 'bg-secondary'
++                )}
++                ref={element => {
++                  if (index === current) {
++                    element?.scrollIntoView({ block: 'nearest' });
++                  }
++                }}
++                onMouseMove={() => setHighlighted(index)}
++                onClick={() => onOpen(conversation.id)}
++              >
++                <TabAvatar conversation={conversation} i18n={i18n} />
++                <span className={tw('truncate')}>{conversation.title}</span>
++              </button>
++            ))}
++          </div>
++        </AxoDialog.Body>
++      </AxoDialog.Content>
++    </AxoDialog.Root>
++  );
++}
 +
 +export const SmartConversationTabs = memo(
 +  function SmartConversationTabs(): JSX.Element {
@@ -325,31 +651,41 @@ index 0000000..8eb09d4
 +    const lookup = useSelector(getConversationLookup);
 +    const items = useSelector(getItems);
 +    const storedTabs = items.conversationTabs ?? NO_TABS;
++    const storedPinned = items.conversationTabsPinned ?? NO_TABS;
 +    const listHidden = items.conversationListHidden ?? false;
 +    const selectedConversationId = useSelector(getSelectedConversationId);
 +    const hasOverlay = useHasAnyOverlay();
 +    const { showConversation } = useConversationsActions();
 +    const { putItem } = useItemsActions();
 +
++    const [isOpenDialogShown, setIsOpenDialogShown] = useState(false);
++
 +    // Deleted conversations lose their tab
 +    const tabs = useMemo(
 +      () => storedTabs.filter(id => lookup[id] != null),
 +      [storedTabs, lookup]
 +    );
++    const pinned = useMemo(
++      () => storedPinned.filter(id => tabs.includes(id)),
++      [storedPinned, tabs]
++    );
 +
 +    // The store is updated synchronously: the next action sees this one
 +    const apply = useCallback(
 +      (action: ConversationTabsAction) => {
-+        const before = { tabs, active: selectedConversationId };
++        const before = { tabs, active: selectedConversationId, pinned };
 +        const after = applyConversationTabsAction(before, action);
 +        if (after.tabs !== before.tabs) {
 +          void putItem('conversationTabs', after.tabs);
++        }
++        if (after.pinned !== before.pinned) {
++          void putItem('conversationTabsPinned', after.pinned);
 +        }
 +        if (after.active !== before.active) {
 +          void showConversation({ conversationId: after.active });
 +        }
 +      },
-+      [tabs, selectedConversationId, putItem, showConversation]
++      [tabs, pinned, selectedConversationId, putItem, showConversation]
 +    );
 +
 +    // Opened from the list, a notification or a link: it gets a tab. Only
@@ -373,20 +709,49 @@ index 0000000..8eb09d4
 +        if (
 +          hasOverlay ||
 +          !event.ctrlKey ||
-+          event.altKey ||
 +          event.metaKey ||
 +          document.querySelector('.MediaEditor')?.checkVisibility()
 +        ) {
 +          return;
 +        }
 +        const key = event.key.toLowerCase();
-+        let action: ConversationTabsAction | 'toggleList' | undefined;
-+        if (key === 'tab') {
++        const activeTab =
++          selectedConversationId && tabs.includes(selectedConversationId)
++            ? selectedConversationId
++            : undefined;
++        let action:
++          | ConversationTabsAction
++          | 'toggleList'
++          | 'openDialog'
++          | undefined;
++        if (event.altKey) {
++          // Ctrl+Alt+P pins or unpins the active tab
++          if (key === 'p' && !event.shiftKey && activeTab) {
++            action = {
++              type: pinned.includes(activeTab) ? 'unpin' : 'pin',
++              conversationId: activeTab,
++            };
++          }
++        } else if (key === 't' && !event.shiftKey) {
++          // Instead of Signal's "navigate by section", still on Ctrl+F6
++          action = 'openDialog';
++        } else if (key === 'tab') {
 +          action = { type: event.shiftKey ? 'previous' : 'next' };
 +        } else if (key === 'pagedown' && !event.shiftKey) {
 +          action = { type: 'next' };
 +        } else if (key === 'pageup' && !event.shiftKey) {
 +          action = { type: 'previous' };
++        } else if (
++          (key === 'pagedown' || key === 'pageup') &&
++          event.shiftKey &&
++          activeTab
++        ) {
++          // Moves the active tab, as in a web browser
++          action = {
++            type: 'move',
++            conversationId: activeTab,
++            index: tabs.indexOf(activeTab) + (key === 'pagedown' ? 1 : -1),
++          };
 +        } else if (key === 'w' && !event.shiftKey && selectedConversationId) {
 +          action = { type: 'close', conversationId: selectedConversationId };
 +        } else if (key === 'h' && event.shiftKey) {
@@ -394,7 +759,7 @@ index 0000000..8eb09d4
 +        }
 +        if (
 +          action === undefined ||
-+          (action !== 'toggleList' && tabs.length === 0)
++          (typeof action === 'object' && tabs.length === 0)
 +        ) {
 +          return;
 +        }
@@ -402,13 +767,41 @@ index 0000000..8eb09d4
 +        event.stopImmediatePropagation();
 +        if (action === 'toggleList') {
 +          toggleList();
++        } else if (action === 'openDialog') {
++          setIsOpenDialogShown(true);
 +        } else {
 +          apply(action);
 +        }
 +      }
 +      window.addEventListener('keydown', onKeydown, true);
 +      return () => window.removeEventListener('keydown', onKeydown, true);
-+    }, [apply, hasOverlay, selectedConversationId, tabs, toggleList]);
++    }, [apply, hasOverlay, pinned, selectedConversationId, tabs, toggleList]);
++
++    // Where a dragged tab would land: before or after this tab
++    const [dropTarget, setDropTarget] = useState<{
++      id: string;
++      after: boolean;
++    }>();
++    const getDropTarget = (event: DragEvent<HTMLElement>, id: string) => {
++      const { left, width } = event.currentTarget.getBoundingClientRect();
++      const pastMiddle = event.clientX > left + width / 2;
++      const rtl = getComputedStyle(event.currentTarget).direction === 'rtl';
++      return { id, after: pastMiddle !== rtl };
++    };
++    const drop = (dragged: string, target: { id: string; after: boolean }) => {
++      const from = tabs.indexOf(dragged);
++      const position = tabs.indexOf(target.id) + (target.after ? 1 : 0);
++      // Counted without the dragged tab, which leaves its place
++      apply({
++        type: 'move',
++        conversationId: dragged,
++        index: from < position ? position - 1 : position,
++      });
++    };
++
++    // As in a web browser: closing tabs with the mouse keeps the others at
++    // their width until it leaves the strip, so the next cross stays under it
++    const [frozenWidth, setFrozenWidth] = useState<number>();
 +
 +    return (
 +      <div
@@ -427,7 +820,14 @@ index 0000000..8eb09d4
 +        <div
 +          className={tw('flex min-w-0 flex-1 gap-1 overflow-x-auto')}
 +          role="tablist"
++          tabIndex={-1}
 +          aria-orientation="horizontal"
++          onMouseLeave={() => setFrozenWidth(undefined)}
++          onWheel={event => {
++            // When even the photos do not fit, the wheel scrolls the strip
++            const { currentTarget } = event;
++            currentTarget.scrollLeft += event.deltaY;
++          }}
 +        >
 +          {tabs.map(id => {
 +            const conversation = lookup[id];
@@ -435,94 +835,222 @@ index 0000000..8eb09d4
 +              return null;
 +            }
 +            const isActive = id === selectedConversationId;
++            const isPinned = pinned.includes(id);
 +            const unread =
 +              (conversation.unreadCount ?? 0) > 0 || conversation.markedUnread;
-+            const close = (event: MouseEvent) => {
++            const close = (event: MouseEvent<HTMLElement>) => {
 +              event.stopPropagation();
++              const tab = event.currentTarget.closest('[data-tab]');
++              setFrozenWidth(tab?.getBoundingClientRect().width);
 +              apply({ type: 'close', conversationId: id });
 +            };
 +            return (
-+              <div
-+                key={id}
-+                className={tw(
-+                  'group flex max-w-48 min-w-24 shrink-0 items-center gap-1.5 rounded-lg py-1 ps-2 pe-1',
-+                  isActive
-+                    ? 'bg-secondary text-primary'
-+                    : 'text-secondary hover:bg-primary-pressed'
-+                )}
-+                ref={element => {
-+                  if (isActive) {
-+                    element?.scrollIntoView({ block: 'nearest' });
-+                  }
-+                }}
-+              >
-+                <button
-+                  type="button"
-+                  role="tab"
-+                  aria-selected={isActive}
-+                  aria-label={conversation.title}
-+                  title={conversation.title}
-+                  className={tw(
-+                    'flex min-w-0 flex-1 items-center gap-1.5 text-start'
-+                  )}
-+                  onClick={() => apply({ type: 'open', conversationId: id })}
-+                  onAuxClick={event => {
-+                    // Middle click, as in a web browser
-+                    if (event.button === 1) {
-+                      close(event);
-+                    }
-+                  }}
-+                >
-+                  <Avatar
-+                    avatarPlaceholderGradient={
-+                      conversation.avatarPlaceholderGradient
-+                    }
-+                    avatarUrl={conversation.avatarUrl}
-+                    badge={undefined}
-+                    color={conversation.color}
-+                    conversationType={conversation.type}
-+                    hasAvatar={conversation.hasAvatar}
-+                    i18n={i18n}
-+                    phoneNumber={conversation.phoneNumber}
-+                    profileName={conversation.profileName}
-+                    size={AvatarSize.TWENTY}
-+                    title={conversation.title}
-+                  />
-+                  <span
++              <AxoContextMenu.Root key={id}>
++                <AxoContextMenu.Trigger>
++                  <div
++                    data-tab
++                    data-pinned={isPinned || undefined}
++                    draggable
++                    onDragStart={event => {
++                      const { dataTransfer } = event;
++                      dataTransfer.setData(DRAG_TYPE, id);
++                      dataTransfer.effectAllowed = 'move';
++                    }}
++                    onDragOver={event => {
++                      if (!event.dataTransfer.types.includes(DRAG_TYPE)) {
++                        return;
++                      }
++                      event.preventDefault();
++                      const { dataTransfer } = event;
++                      dataTransfer.dropEffect = 'move';
++                      const target = getDropTarget(event, id);
++                      if (
++                        dropTarget?.id !== target.id ||
++                        dropTarget.after !== target.after
++                      ) {
++                        setDropTarget(target);
++                      }
++                    }}
++                    onDragLeave={() => setDropTarget(undefined)}
++                    onDragEnd={() => setDropTarget(undefined)}
++                    onDrop={event => {
++                      const dragged = event.dataTransfer.getData(DRAG_TYPE);
++                      if (!dragged) {
++                        return;
++                      }
++                      event.preventDefault();
++                      setDropTarget(undefined);
++                      drop(dragged, getDropTarget(event, id));
++                    }}
++                    // Tabs share the strip up to 15rem each, and shrink down to the
++                    // photo alone; the active one keeps its name and its cross.
++                    // Pinned ones are the photo alone, as in a web browser.
 +                    className={tw(
-+                      'truncate type-body-small',
-+                      unread && 'font-semibold text-primary'
++                      'group relative flex items-center gap-1.5 rounded-lg py-1',
++                      isPinned
++                        ? 'w-11 flex-none justify-center'
++                        : '@container flex-[0_1_15rem] ps-2 pe-1',
++                      isActive
++                        ? 'bg-secondary text-primary'
++                        : 'text-secondary hover:bg-primary-pressed',
++                      !isPinned && (isActive ? 'min-w-36' : 'min-w-11')
 +                    )}
++                    style={
++                      frozenWidth === undefined || isPinned
++                        ? undefined
++                        : { flex: `0 0 ${frozenWidth}px` }
++                    }
++                    ref={element => {
++                      if (isActive) {
++                        element?.scrollIntoView({ block: 'nearest' });
++                      }
++                    }}
 +                  >
-+                    {conversation.title}
-+                  </span>
-+                  {unread && (
-+                    <span
-+                      className={tw('size-2 shrink-0 rounded-full bg-accent')}
-+                    />
-+                  )}
-+                </button>
-+                <AxoIconButton.Root
-+                  label={i18n('icu:close')}
-+                  size="sm"
-+                  symbol="x"
-+                  variant="implied-secondary"
-+                  onClick={close}
-+                />
-+              </div>
++                    {dropTarget?.id === id && (
++                      <span
++                        className={tw(
++                          'pointer-events-none absolute inset-y-1 w-0.5 rounded-full bg-accent',
++                          dropTarget.after ? '-inset-e-0.5' : '-inset-s-0.5'
++                        )}
++                      />
++                    )}
++                    <button
++                      type="button"
++                      role="tab"
++                      aria-selected={isActive}
++                      aria-label={conversation.title}
++                      title={conversation.title}
++                      className={tw(
++                        'flex min-w-0 flex-1 items-center gap-1.5 text-start',
++                        isPinned && 'justify-center'
++                      )}
++                      onClick={() =>
++                        apply({ type: 'open', conversationId: id })
++                      }
++                      onAuxClick={event => {
++                        // Middle click, as in a web browser
++                        if (event.button === 1) {
++                          close(event);
++                        }
++                      }}
++                    >
++                      <TabAvatar conversation={conversation} i18n={i18n} />
++                      {!isPinned && (
++                        <span
++                          className={tw(
++                            'truncate type-body-small @max-[5.5rem]:hidden',
++                            unread && 'font-semibold text-primary'
++                          )}
++                        >
++                          {conversation.title}
++                        </span>
++                      )}
++                      {unread && (
++                        <span
++                          className={tw(
++                            'size-2 shrink-0 rounded-full bg-accent'
++                          )}
++                        />
++                      )}
++                    </button>
++                    {!isPinned && (
++                      <span
++                        className={tw(
++                          'flex shrink-0',
++                          !isActive && '@max-[7.5rem]:hidden'
++                        )}
++                      >
++                        <AxoIconButton.Root
++                          label={i18n('icu:close')}
++                          size="sm"
++                          symbol="x"
++                          variant="implied-secondary"
++                          onClick={close}
++                        />
++                      </span>
++                    )}
++                  </div>
++                </AxoContextMenu.Trigger>
++                <AxoContextMenu.Content>
++                  <AxoContextMenu.Item
++                    symbol={isPinned ? 'pin-slash' : 'pin'}
++                    onSelect={() =>
++                      apply({
++                        type: isPinned ? 'unpin' : 'pin',
++                        conversationId: id,
++                      })
++                    }
++                  >
++                    {i18n(
++                      isPinned
++                        ? 'icu:Signalz--unpin-tab'
++                        : 'icu:Signalz--pin-tab'
++                    )}
++                  </AxoContextMenu.Item>
++                  <AxoContextMenu.Item
++                    symbol="x"
++                    onSelect={() =>
++                      apply({ type: 'close', conversationId: id })
++                    }
++                  >
++                    {i18n('icu:close')}
++                  </AxoContextMenu.Item>
++                </AxoContextMenu.Content>
++              </AxoContextMenu.Root>
 +            );
 +          })}
 +        </div>
++        {isOpenDialogShown && (
++          <OpenConversationDialog
++            i18n={i18n}
++            onClose={() => setIsOpenDialogShown(false)}
++            onOpen={conversationId => {
++              setIsOpenDialogShown(false);
++              apply({ type: 'open', conversationId });
++            }}
++          />
++        )}
 +      </div>
 +    );
 +  }
 +);
+diff --git a/ts/state/smart/Preferences.preload.tsx b/ts/state/smart/Preferences.preload.tsx
+index 65db330..67d1e19 100644
+--- a/ts/state/smart/Preferences.preload.tsx
++++ b/ts/state/smart/Preferences.preload.tsx
+@@ -86,6 +86,7 @@ import { SmartProfileEditor } from './ProfileEditor.preload.tsx';
+ import { useNavActions } from '../ducks/nav.std.ts';
+ import { NavTab } from '../../types/Nav.std.ts';
+ import { renderToastManagerWithoutMegaphone } from './ToastManager.preload.tsx';
++import { SmartSignalzSettings } from './SignalzSettings.preload.tsx';
+ import { useToastActions } from '../ducks/toast.dom.ts';
+ import { DataReader, DataWriter } from '../../sql/Client.dom.ts';
+ import { deleteAllMyStories } from '../../util/deleteAllMyStories.preload.ts';
+@@ -198,6 +199,10 @@ function renderProfileEditor(): JSX.Element {
+   return <SmartProfileEditor />;
+ }
+ 
++function renderSignalzSettings(): JSX.Element {
++  return <SmartSignalzSettings />;
++}
++
+ function renderDonationsPane({
+   contentsRef,
+   settingsLocation,
+@@ -1207,6 +1212,7 @@ export function SmartPreferences(): JSX.Element | null {
+           renderNotificationProfilesCreateFlow
+         }
+         renderProfileEditor={renderProfileEditor}
++        renderSignalzSettings={renderSignalzSettings}
+         renderToastManager={renderToastManagerWithoutMegaphone}
+         renderUpdateDialog={renderUpdateDialog}
+         renderPreferencesBlockedPage={renderPreferencesBlockedPage}
 diff --git a/ts/state/smart/SeenByAvatars.dom.tsx b/ts/state/smart/SeenByAvatars.dom.tsx
 new file mode 100644
-index 0000000..76d336f
+index 0000000..d0e9623
 --- /dev/null
 +++ b/ts/state/smart/SeenByAvatars.dom.tsx
-@@ -0,0 +1,94 @@
+@@ -0,0 +1,97 @@
 +// Copyright 2026 Signal Messenger, LLC
 +// SPDX-License-Identifier: AGPL-3.0-only
 +
@@ -537,6 +1065,7 @@ index 0000000..76d336f
 +import { tw } from '@signalapp/axo/tw';
 +import type { StateType } from '../reducer.preload.ts';
 +import { getConversationSelector } from '../selectors/conversations.dom.ts';
++import { getItems } from '../selectors/items.dom.ts';
 +import { getSeenByInSelectedGroup } from '../selectors/seenBy.dom.ts';
 +import { getIntl } from '../selectors/user.std.ts';
 +
@@ -552,7 +1081,9 @@ index 0000000..76d336f
 +  const conversationSelector = useSelector(getConversationSelector);
 +  const seenBy = useSelector(
 +    (state: StateType): ReadonlyArray<string> =>
-+      getSeenByInSelectedGroup(state)[messageId] ?? NOBODY,
++      (getItems(state).signalzSeenByEnabled ?? true)
++        ? (getSeenByInSelectedGroup(state)[messageId] ?? NOBODY)
++        : NOBODY,
 +    isEqual
 +  );
 +
@@ -617,6 +1148,58 @@ index 0000000..76d336f
 +    </Tooltip.Provider>
 +  );
 +});
+diff --git a/ts/state/smart/SignalzSettings.preload.tsx b/ts/state/smart/SignalzSettings.preload.tsx
+new file mode 100644
+index 0000000..1794d2d
+--- /dev/null
++++ b/ts/state/smart/SignalzSettings.preload.tsx
+@@ -0,0 +1,46 @@
++// Copyright 2026 Signal Messenger, LLC
++// SPDX-License-Identifier: AGPL-3.0-only
++
++import { memo } from 'react';
++import type { JSX } from 'react';
++import { useSelector } from 'react-redux';
++
++import { AxoList } from '@signalapp/axo/AxoList';
++import { AxoSwitchItem } from '@signalapp/axo/AxoSwitchItem';
++import { PreferencesList } from '../../components/preferences/PreferencesList.dom.tsx';
++import { useItemsActions } from '../ducks/items.preload.ts';
++import { getItems } from '../selectors/items.dom.ts';
++import { getIntl } from '../selectors/user.std.ts';
++
++// The features added by Signalz, each one on by default. The Android version
++// has the same switches.
++export const SmartSignalzSettings = memo(
++  function SmartSignalzSettings(): JSX.Element {
++    const i18n = useSelector(getIntl);
++    const items = useSelector(getItems);
++    const { putItem } = useItemsActions();
++
++    return (
++      <AxoList.Group>
++        <PreferencesList accessibilityLabel={i18n('icu:Signalz--settings')}>
++          <AxoSwitchItem.Root
++            label={i18n('icu:Signalz--seen-by--title')}
++            description={i18n('icu:Signalz--seen-by--description')}
++            checked={items.signalzSeenByEnabled ?? true}
++            onCheckedChange={checked => {
++              void putItem('signalzSeenByEnabled', checked);
++            }}
++          />
++          <AxoSwitchItem.Root
++            label={i18n('icu:Signalz--tabs--title')}
++            description={i18n('icu:Signalz--tabs--description')}
++            checked={items.signalzTabsEnabled ?? true}
++            onCheckedChange={checked => {
++              void putItem('signalzTabsEnabled', checked);
++            }}
++          />
++        </PreferencesList>
++      </AxoList.Group>
++    );
++  }
++);
 diff --git a/ts/state/smart/TimelineItem.preload.tsx b/ts/state/smart/TimelineItem.preload.tsx
 index 354325e..526e5ae 100644
 --- a/ts/state/smart/TimelineItem.preload.tsx
@@ -653,10 +1236,10 @@ index 354325e..526e5ae 100644
  });
 diff --git a/ts/test-mock/messaging/conversation_tabs_test.node.ts b/ts/test-mock/messaging/conversation_tabs_test.node.ts
 new file mode 100644
-index 0000000..039d9f1
+index 0000000..2f9f2d3
 --- /dev/null
 +++ b/ts/test-mock/messaging/conversation_tabs_test.node.ts
-@@ -0,0 +1,144 @@
+@@ -0,0 +1,223 @@
 +// Copyright 2026 Signal Messenger, LLC
 +// SPDX-License-Identifier: AGPL-3.0-only
 +
@@ -761,14 +1344,43 @@ index 0000000..039d9f1
 +    await tab(bob).click();
 +    await expectTabs(page, [alice, bob, carol], bob);
 +
-+    // Closing the active tab moves to the one on its right
-+    await page.keyboard.press('Control+W');
-+    await expectTabs(page, [alice, carol], carol);
-+    // Closing another tab keeps the active one
++    // Tabs can be dragged elsewhere: here after the last one
++    const target = tab(carol).locator('xpath=..');
++    const box = await target.boundingBox();
++    await tab(alice)
++      .locator('xpath=..')
++      .dragTo(target, {
++        targetPosition: { x: (box?.width ?? 0) - 4, y: (box?.height ?? 0) / 2 },
++      });
++    await expectTabs(page, [bob, carol, alice], bob);
++    await shot('1b-dragged');
++    // And the active one moved with the keyboard
++    await page.keyboard.press('Control+Shift+PageDown');
++    await expectTabs(page, [carol, bob, alice], bob);
++    await page.keyboard.press('Control+Shift+PageUp');
++    await page.keyboard.press('Control+Shift+PageUp');
++    await expectTabs(page, [bob, carol, alice], bob);
++
++    // As in a web browser, tabs share the strip and shrink when it is full
++    const width = async (contact: PrimaryDevice) =>
++      (await tab(contact).locator('xpath=..').boundingBox())?.width ?? 0;
++    const carolWidth = await width(carol);
++    expect(carolWidth).toBeLessThan(240);
++    expect(Math.abs((await width(alice)) - carolWidth)).toBeLessThan(1);
++
++    // Closing another tab keeps the active one, and the others keep their
++    // width while the mouse stays on the strip
 +    await tab(alice)
 +      .locator('xpath=..')
 +      .getByRole('button', { name: 'Close' })
 +      .click();
++    await expectTabs(page, [bob, carol], bob);
++    expect(Math.abs((await width(carol)) - carolWidth)).toBeLessThan(1);
++    await page.mouse.move(0, 0);
++    await expect.poll(() => width(carol)).toBeGreaterThan(carolWidth + 1);
++
++    // Closing the active tab moves to the one on its right
++    await page.keyboard.press('Control+W');
 +    await expectTabs(page, [carol], carol);
 +
 +    // The list of conversations can be hidden
@@ -783,30 +1395,80 @@ index 0000000..039d9f1
 +      .click();
 +    await expect(getLeftPane(page)).toBeVisible();
 +
-+    // Tabs survive a restart
-+    await open(bob);
++    // Ctrl+T opens a chat by its name; Escape closes it
++    const dialog = page.getByTestId('OpenConversationDialog');
++    await page.keyboard.press('Control+T');
++    await expect(dialog).toBeVisible();
++    await page.keyboard.press('Escape');
++    await expect(dialog).toBeHidden();
++    await expectTabs(page, [carol], carol);
++    await page.keyboard.press('Control+T');
++    const search = dialog.page().getByPlaceholder('Name of the chat');
++    await expect(search).toBeFocused();
++    await page.keyboard.type(bob.profileName, { delay: 20 });
++    await expect(search).toHaveValue(bob.profileName);
++    await expect(search).toBeFocused();
++    await expect(dialog.getByRole('option').first()).toHaveAccessibleName(
++      bob.profileName
++    );
++    await shot('2b-open-dialog');
++    await page.keyboard.press('Enter');
++    await expect(dialog).toBeHidden();
 +    await expectTabs(page, [carol, bob], bob);
++
++    // Pinned tabs go first, as their photo alone
++    const pinnedTabs = page.locator('[data-tab][data-pinned]');
++    await page.keyboard.press('Control+Alt+P');
++    await expectTabs(page, [bob, carol], bob);
++    await expect(pinnedTabs).toHaveCount(1);
++    expect(await width(bob)).toBeLessThan(60);
++    // Also from the tab's menu
++    await tab(carol).click({ button: 'right' });
++    await page.getByRole('menuitem', { name: 'Pin tab' }).click();
++    await expect(pinnedTabs).toHaveCount(2);
++    await shot('2c-pinned');
++    await tab(carol).click({ button: 'right' });
++    await page.getByRole('menuitem', { name: 'Unpin tab' }).click();
++    await expect(pinnedTabs).toHaveCount(1);
++    await expectTabs(page, [bob, carol], bob);
++
++    // Tabs survive a restart, pinned ones too
 +    await app.close();
 +    app = await bootstrap.startApp();
 +    page = await app.getWindow();
 +    await expect(tabs(page)).toHaveCount(2);
-+    await tabs(page).first().click();
-+    await expectTabs(page, [carol, bob], carol);
++    await expect(page.locator('[data-tab][data-pinned]')).toHaveCount(1);
++    await tabs(page).last().click();
++    await expectTabs(page, [bob, carol], carol);
 +
 +    // Middle click closes, as in a web browser
-+    await tabs(page).first().click({ button: 'middle' });
++    await tabs(page).last().click({ button: 'middle' });
 +    await expectTabs(page, [bob], bob);
 +    await page.keyboard.press('Control+W');
 +    await expectTabs(page, [], undefined);
 +    await shot('3-all-closed');
++
++    // Signalz settings turn the tabs off, and Ctrl+T is Signal's again
++    await page.locator('.NavTabs__ItemIcon--Settings').click();
++    await page.getByRole('button', { name: 'Signalz' }).click();
++    await shot('4-settings');
++    await page.getByRole('switch', { name: 'Chat tabs' }).click();
++    await page.locator('.NavTabs__ItemIcon--Chats').click();
++    await open(alice);
++    await expect(
++      page.locator('.module-ConversationHeader__header__info__title')
++    ).toContainText(alice.profileName);
++    await expect(page.getByTestId('ConversationTabs')).toHaveCount(0);
++    await page.keyboard.press('Control+T');
++    await expect(page.getByTestId('OpenConversationDialog')).toHaveCount(0);
 +  });
 +});
 diff --git a/ts/test-mock/messaging/seen_by_test.node.ts b/ts/test-mock/messaging/seen_by_test.node.ts
 new file mode 100644
-index 0000000..365779d
+index 0000000..1d3cb61
 --- /dev/null
 +++ b/ts/test-mock/messaging/seen_by_test.node.ts
-@@ -0,0 +1,196 @@
+@@ -0,0 +1,234 @@
 +// Copyright 2026 Signal Messenger, LLC
 +// SPDX-License-Identifier: AGPL-3.0-only
 +
@@ -978,6 +1640,32 @@ index 0000000..365779d
 +    await expect(seenAt('first message')).toHaveCount(0);
 +    await shot('4-carol-typed');
 +
++    // Reading one of ours after a newer message came in: that one was seen too
++    const third = await send('third message');
++    await sendTextMessage({
++      from: bob,
++      to: { group, members: [phone, alice, bob, carol] },
++      desktop,
++      text: 'late reply',
++      timestamp: Date.now(),
++    });
++    await expect(seenAt('late reply')).toHaveAttribute(
++      'aria-label',
++      `Read by ${bob.profileName}`
++    );
++    await server.send(
++      desktop,
++      await alice.encryptReceipt(desktop, {
++        timestamp: Date.now(),
++        messageTimestamps: [third],
++        type: ReceiptType.Read,
++      })
++    );
++    await expect(seenAt('late reply').locator('.module-Avatar')).toHaveCount(2);
++    await expect(seenAt('third message')).toHaveCount(0);
++    await expect(seenAt('second message')).toHaveCount(0);
++    await shot('5-alice-read-later');
++
 +    // Nothing in direct conversations
 +    await open(alice.device.aci);
 +    const direct = await send('direct message');
@@ -988,7 +1676,7 @@ index 0000000..365779d
 +      )
 +    ).toBeVisible();
 +    await expect(seenAt('direct message')).toHaveCount(0);
-+    await shot('5-direct');
++    await shot('6-direct');
 +
 +    // What we learned from typing survives a restart
 +    await linkedApp.close();
@@ -999,16 +1687,28 @@ index 0000000..365779d
 +      newPage
 +        .locator('[data-message-id]')
 +        .filter({ hasText: 'reply from bob' })
-+        .locator('[role="group"][aria-label^="Read by"] .module-Avatar')
-+    ).toHaveCount(2);
++        .locator('[role="group"][aria-label^="Read by"]')
++    ).toHaveAttribute('aria-label', `Read by ${carol.profileName}`);
++
++    // Signalz settings turn the photos off
++    await newPage.locator('.NavTabs__ItemIcon--Settings').click();
++    await newPage.getByRole('button', { name: 'Signalz' }).click();
++    await newPage.getByRole('switch', { name: 'Seen by' }).click();
++    await newPage.locator('.NavTabs__ItemIcon--Chats').click();
++    await expect(
++      newPage.locator('[data-message-id]').filter({ hasText: 'reply from bob' })
++    ).toBeVisible();
++    await expect(
++      newPage.locator('[role="group"][aria-label^="Read by"]')
++    ).toHaveCount(0);
 +  });
 +});
 diff --git a/ts/test-node/util/conversationTabs_test.node.ts b/ts/test-node/util/conversationTabs_test.node.ts
 new file mode 100644
-index 0000000..38ad3ae
+index 0000000..2c4edc4
 --- /dev/null
 +++ b/ts/test-node/util/conversationTabs_test.node.ts
-@@ -0,0 +1,66 @@
+@@ -0,0 +1,97 @@
 +// Copyright 2026 Signal Messenger, LLC
 +// SPDX-License-Identifier: AGPL-3.0-only
 +
@@ -1022,10 +1722,22 @@ index 0000000..38ad3ae
 +} from '../../util/conversationTabs.std.ts';
 +import { applyConversationTabsAction } from '../../util/conversationTabs.std.ts';
 +
-+type State = { onglets: Array<string>; actif: string | null };
++type State = {
++  onglets: Array<string>;
++  actif: string | null;
++  epingles?: Array<string>;
++};
 +type Step = State & {
-+  action: 'ouvrir' | 'fermer' | 'suivant' | 'precedent';
++  action:
++    | 'ouvrir'
++    | 'fermer'
++    | 'suivant'
++    | 'precedent'
++    | 'deplacer'
++    | 'epingler'
++    | 'desepingler';
 +  conversation?: string;
++  position?: number;
 +};
 +type Case = { nom: string; depart: State; etapes: Array<Step> };
 +
@@ -1044,6 +1756,16 @@ index 0000000..38ad3ae
 +      return { type: 'open', conversationId: step.conversation ?? '' };
 +    case 'fermer':
 +      return { type: 'close', conversationId: step.conversation ?? '' };
++    case 'deplacer':
++      return {
++        type: 'move',
++        conversationId: step.conversation ?? '',
++        index: step.position ?? 0,
++      };
++    case 'epingler':
++      return { type: 'pin', conversationId: step.conversation ?? '' };
++    case 'desepingler':
++      return { type: 'unpin', conversationId: step.conversation ?? '' };
 +    case 'suivant':
 +      return { type: 'next' };
 +    case 'precedent':
@@ -1063,12 +1785,21 @@ index 0000000..38ad3ae
 +      let state: ConversationTabsState = {
 +        tabs: depart.onglets,
 +        active: depart.actif ?? undefined,
++        pinned: depart.epingles ?? [],
 +      };
 +      for (const step of etapes) {
 +        state = applyConversationTabsAction(state, toAction(step));
 +        assert.deepEqual(
-+          { onglets: state.tabs, actif: state.active ?? null },
-+          { onglets: step.onglets, actif: step.actif },
++          {
++            onglets: state.tabs,
++            actif: state.active ?? null,
++            epingles: state.pinned,
++          },
++          {
++            onglets: step.onglets,
++            actif: step.actif,
++            epingles: step.epingles ?? [],
++          },
 +          step.action
 +        );
 +      }
@@ -1077,10 +1808,10 @@ index 0000000..38ad3ae
 +});
 diff --git a/ts/test-node/util/seenBy_test.node.ts b/ts/test-node/util/seenBy_test.node.ts
 new file mode 100644
-index 0000000..f428ca2
+index 0000000..acbd273
 --- /dev/null
 +++ b/ts/test-node/util/seenBy_test.node.ts
-@@ -0,0 +1,76 @@
+@@ -0,0 +1,83 @@
 +// Copyright 2026 Signal Messenger, LLC
 +// SPDX-License-Identifier: AGPL-3.0-only
 +
@@ -1102,6 +1833,7 @@ index 0000000..f428ca2
 +    auteur?: string;
 +    recu?: number;
 +    statuts?: Statuses;
++    heures?: Record<string, number>;
 +    versions?: Array<Statuses>;
 +    reactions?: Array<string>;
 +  }>;
@@ -1122,11 +1854,14 @@ index 0000000..f428ca2
 +  const members = ['alice', 'bob', 'carol'];
 +  const acis = new Map(members.map(id => [id, generateAci()]));
 +
-+  const toSendStates = (statuses: Statuses = {}) =>
++  const toSendStates = (
++    statuses: Statuses = {},
++    times: Record<string, number> = {}
++  ) =>
 +    Object.fromEntries(
 +      Object.entries(statuses).map(([id, status]) => [
 +        id,
-+        { status: status as SendStatus },
++        { status: status as SendStatus, updatedAt: times[id] },
 +      ])
 +    );
 +
@@ -1143,7 +1878,10 @@ index 0000000..f428ca2
 +              type: message.type,
 +              sourceServiceId: acis.get(message.auteur ?? ''),
 +              received_at_ms: message.recu,
-+              sendStateByConversationId: toSendStates(message.statuts),
++              sendStateByConversationId: toSendStates(
++                message.statuts,
++                message.heures
++              ),
 +              editHistory: message.versions?.map(statuses => ({
 +                sendStateByConversationId: toSendStates(statuses),
 +              })),
@@ -1157,11 +1895,23 @@ index 0000000..f428ca2
 +    });
 +  }
 +});
+diff --git a/ts/types/Nav.std.ts b/ts/types/Nav.std.ts
+index 757797a..693e94a 100644
+--- a/ts/types/Nav.std.ts
++++ b/ts/types/Nav.std.ts
+@@ -78,6 +78,7 @@ export enum SettingsPage {
+   Privacy = 'Privacy',
+   DataUsage = 'DataUsage',
+   Backups = 'Backups',
++  Signalz = 'Signalz',
+   Internal = 'Internal',
+ 
+   // Sub pages
 diff --git a/ts/types/StorageKeys.std.ts b/ts/types/StorageKeys.std.ts
-index 7a62fd4..4a4a457 100644
+index 7a62fd4..585d931 100644
 --- a/ts/types/StorageKeys.std.ts
 +++ b/ts/types/StorageKeys.std.ts
-@@ -244,6 +244,11 @@ export type StorageAccessType = {
+@@ -244,6 +244,14 @@ export type StorageAccessType = {
      deleteSync?: never;
      ssre2?: never;
    };
@@ -1170,25 +1920,35 @@ index 7a62fd4..4a4a457 100644
 +  // Conversations open as tabs, from left to right
 +  conversationTabs: ReadonlyArray<string>;
 +  conversationListHidden: boolean;
++  conversationTabsPinned: ReadonlyArray<string>;
++  signalzSeenByEnabled: boolean;
++  signalzTabsEnabled: boolean;
    releaseNotesNextFetchTime: number;
    releaseNotesVersionWatermark: string;
    releaseNotesPreviousManifestHash: string;
-@@ -492,6 +497,9 @@ export const STORAGE_KEYS_TO_PRESERVE_WHEN_PRIMARY = [
+@@ -489,9 +497,16 @@ export const STORAGE_KEYS_TO_PRESERVE_WHEN_PRIMARY = [
+   'typingIndicators',
+   'manifestRecordIkm',
+   'unidentifiedDeliveryIndicators',
++  // Signalz settings, kept like Signal's own
++  'signalzSeenByEnabled',
++  'signalzTabsEnabled',
  ] as const satisfies ReadonlyArray<keyof StorageAccessType>;
  
  const STORAGE_KEYS_TO_REMOVE_AFTER_UNLINK = [
 +  'seenByTypingAt',
 +  'conversationTabs',
 +  'conversationListHidden',
++  'conversationTabsPinned',
    'unreadRemindersEnabledAt',
    'lastCallQualitySurveyTime',
    'lastCallQualityFailureSurveyTime',
 diff --git a/ts/util/conversationTabs.std.ts b/ts/util/conversationTabs.std.ts
 new file mode 100644
-index 0000000..69e9b86
+index 0000000..3fa1edd
 --- /dev/null
 +++ b/ts/util/conversationTabs.std.ts
-@@ -0,0 +1,66 @@
+@@ -0,0 +1,127 @@
 +// Copyright 2026 Signal Messenger, LLC
 +// SPDX-License-Identifier: AGPL-3.0-only
 +
@@ -1198,20 +1958,35 @@ index 0000000..69e9b86
 +export type ConversationTabsState = Readonly<{
 +  tabs: ReadonlyArray<string>;
 +  active: string | undefined;
++  // Always the first tabs, in the same order
++  pinned: ReadonlyArray<string>;
 +}>;
 +
 +export type ConversationTabsAction = Readonly<
 +  | { type: 'open'; conversationId: string }
 +  | { type: 'close'; conversationId: string }
++  // index: position in the resulting list, from 0, kept in the tab's group
++  | { type: 'move'; conversationId: string; index: number }
++  | { type: 'pin'; conversationId: string }
++  | { type: 'unpin'; conversationId: string }
 +  | { type: 'next' }
 +  | { type: 'previous' }
 +>;
++
++function moveTo(
++  tabs: ReadonlyArray<string>,
++  conversationId: string,
++  index: number
++): ReadonlyArray<string> {
++  const others = tabs.filter(id => id !== conversationId);
++  return [...others.slice(0, index), conversationId, ...others.slice(index)];
++}
 +
 +export function applyConversationTabsAction(
 +  state: ConversationTabsState,
 +  action: ConversationTabsAction
 +): ConversationTabsState {
-+  const { tabs, active } = state;
++  const { tabs, active, pinned } = state;
 +
 +  switch (action.type) {
 +    case 'open': {
@@ -1219,6 +1994,7 @@ index 0000000..69e9b86
 +      return {
 +        tabs: tabs.includes(conversationId) ? tabs : [...tabs, conversationId],
 +        active: conversationId,
++        pinned,
 +      };
 +    }
 +    case 'close': {
@@ -1227,13 +2003,57 @@ index 0000000..69e9b86
 +        return state;
 +      }
 +      const remaining = tabs.filter((_, i) => i !== index);
++      const stillPinned = pinned.filter(id => id !== action.conversationId);
 +      if (active !== action.conversationId) {
-+        return { tabs: remaining, active };
++        return { tabs: remaining, active, pinned: stillPinned };
 +      }
 +      // The tab on the right takes its place, or the one on the left
 +      return {
 +        tabs: remaining,
 +        active: remaining[Math.min(index, remaining.length - 1)],
++        pinned: stillPinned,
++      };
++    }
++    case 'move': {
++      const { conversationId } = action;
++      if (!tabs.includes(conversationId)) {
++        return state;
++      }
++      // A pinned tab stays among the pinned ones, and the others after them
++      const isPinned = pinned.includes(conversationId);
++      const min = isPinned ? 0 : pinned.length;
++      const max = isPinned ? pinned.length - 1 : tabs.length - 1;
++      const newTabs = moveTo(
++        tabs,
++        conversationId,
++        Math.max(min, Math.min(action.index, max))
++      );
++      return {
++        tabs: newTabs,
++        active,
++        pinned: newTabs.slice(0, pinned.length),
++      };
++    }
++    case 'pin': {
++      const { conversationId } = action;
++      if (!tabs.includes(conversationId) || pinned.includes(conversationId)) {
++        return state;
++      }
++      return {
++        tabs: moveTo(tabs, conversationId, pinned.length),
++        active,
++        pinned: [...pinned, conversationId],
++      };
++    }
++    case 'unpin': {
++      const { conversationId } = action;
++      if (!pinned.includes(conversationId)) {
++        return state;
++      }
++      return {
++        tabs: moveTo(tabs, conversationId, pinned.length - 1),
++        active,
++        pinned: pinned.filter(id => id !== conversationId),
 +      };
 +    }
 +    case 'next':
@@ -1244,11 +2064,12 @@ index 0000000..69e9b86
 +      const step = action.type === 'next' ? 1 : -1;
 +      const index = active === undefined ? -1 : tabs.indexOf(active);
 +      if (index === -1) {
-+        return { tabs, active: step === 1 ? tabs[0] : tabs.at(-1) };
++        return { tabs, active: step === 1 ? tabs[0] : tabs.at(-1), pinned };
 +      }
 +      return {
 +        tabs,
 +        active: tabs[(index + step + tabs.length) % tabs.length],
++        pinned,
 +      };
 +    }
 +    default:
@@ -1257,10 +2078,10 @@ index 0000000..69e9b86
 +}
 diff --git a/ts/util/seenBy.std.ts b/ts/util/seenBy.std.ts
 new file mode 100644
-index 0000000..814309f
+index 0000000..8b4054c
 --- /dev/null
 +++ b/ts/util/seenBy.std.ts
-@@ -0,0 +1,121 @@
+@@ -0,0 +1,150 @@
 +// Copyright 2026 Signal Messenger, LLC
 +// SPDX-License-Identifier: AGPL-3.0-only
 +
@@ -1299,20 +2120,48 @@ index 0000000..814309f
 +  }
 +}
 +
-+/** Was this message already on the member's screen when they were last typing? */
-+function wasThereWhenTyping(
++/**
++ * Last time each member had the group open, as far as we know: when they read one of our
++ * messages (the time of their read receipt), or when they were typing. Not a "viewed"
++ * receipt: media can be viewed from the gallery, outside of the conversation.
++ */
++function getLookedAt(
++  messageIds: ReadonlyArray<string>,
++  messages: Readonly<Record<string, SeenByMessageType | undefined>>,
++  typingAtByMemberId: Readonly<Record<string, number>>
++): Map<string, number> {
++  const result = new Map(Object.entries(typingAtByMemberId));
++  for (const messageId of messageIds) {
++    const message = messages[messageId];
++    if (message?.type !== 'outgoing') {
++      continue;
++    }
++    for (const [memberId, sendState] of Object.entries(
++      message.sendStateByConversationId ?? {}
++    )) {
++      const readAt = sendState?.updatedAt;
++      if (sendState?.status === SendStatus.Read && readAt != null) {
++        result.set(memberId, Math.max(result.get(memberId) ?? 0, readAt));
++      }
++    }
++  }
++  return result;
++}
++
++/** Was this message already on the member's screen when they last had the group open? */
++function wasThere(
 +  message: SeenByMessageType,
 +  memberId: string,
-+  typingAt: number | undefined
++  lookedAt: number | undefined
 +): boolean {
 +  const messageAt = message.received_at_ms ?? message.sent_at;
-+  if (typingAt == null || messageAt == null || messageAt > typingAt) {
++  if (lookedAt == null || messageAt == null || messageAt > lookedAt) {
 +    return false;
 +  }
 +  if (message.type === 'incoming') {
 +    return true;
 +  }
-+  // They may be typing while our message has not reached them
++  // Our message may not have reached them yet
 +  const status = message.sendStateByConversationId?.[memberId]?.status;
 +  return status != null && status !== SendStatus.Skipped && isDelivered(status);
 +}
@@ -1320,7 +2169,7 @@ index 0000000..814309f
 +/**
 + * For each group member, finds the newest loaded message that they have seen: one of ours
 + * that they read, one that they sent, one that they reacted to, or the newest one when
-+ * they were last typing (very likely, not certain). Signal only sends read receipts to
++ * they last read one of ours or were typing (very likely, not certain). Signal only sends read receipts to
 + * the author of a message, so nothing more can be known.
 + */
 +export function getSeenBy({
@@ -1341,6 +2190,7 @@ index 0000000..814309f
 +}): SeenByLookupType {
 +  const result: Record<string, Array<string>> = {};
 +  const remaining = new Set(memberIds);
++  const lookedAt = getLookedAt(messageIds, messages, typingAtByMemberId);
 +
 +  for (let i = messageIds.length - 1; i >= 0 && remaining.size > 0; i -= 1) {
 +    const messageId = messageIds[i];
@@ -1369,7 +2219,7 @@ index 0000000..814309f
 +      seenBy.add(fromId);
 +    }
 +    for (const id of remaining) {
-+      if (wasThereWhenTyping(message, id, typingAtByMemberId[id])) {
++      if (wasThere(message, id, lookedAt.get(id))) {
 +        seenBy.add(id);
 +      }
 +    }

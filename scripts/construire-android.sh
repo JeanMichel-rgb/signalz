@@ -15,10 +15,21 @@ fi
 export CI_KEYSTORE_PATH="$cles/signalz.jks" CI_KEYSTORE_ALIAS=signalz
 CI_KEYSTORE_PASSWORD="$(cat "$cles/mot-de-passe")"
 export CI_KEYSTORE_PASSWORD
-gradle_molly :app:assembleProdStoreRelease
+# Numéro interne : celui de Molly, ou un de plus que le dernier publié, sinon le téléphone ne voit rien de neuf
+publie="$(index_publie)"
+molly="$(molly_publiee "$publie")"
+if [ -n "$molly" ] && [ "$(printf '%s\n%s\n' "$molly" "$VERSION_MOLLY" | sort -V | tail -1)" != "$VERSION_MOLLY" ]; then
+  echo "L'APK publié utilise Molly $molly, plus récent que $VERSION_MOLLY : mettre d'abord Molly/ à jour." >&2
+  exit 1
+fi
+lire() { sed -n "s/^val $1 = //p" "$MOLLY/app/build.gradle.kts"; }
+code=$(( $(lire canonicalVersionCode) * $(lire maxHotfixVersions) + $(lire mollyRevision) + $(lire currentHotfixVersion) ))
+suivant=$(( $(code_publie "$publie") + 1 ))
+[ "$suivant" -le "$code" ] || code="$suivant"
+gradle_molly :app:assembleProdWebsiteRelease "-PsignalzVersionCode=$code"
 mkdir -p "$(dirname "$APK")"
-mapfile -t apks < <(find "$MOLLY/app/build/outputs/apk/prodStore/release" -name '*.apk')
+mapfile -t apks < <(find "$MOLLY/app/build/outputs/apk/prodWebsite/release" -name '*.apk')
 [ "${#apks[@]}" = 1 ] || { echo "Un seul APK attendu : ${apks[*]}" >&2; exit 1; }
 PATH="$RACINE/outils/jdk-21/bin:$PATH" "${ANDROID_HOME:-$HOME/Android/Sdk}/build-tools/36.0.0/apksigner" verify "${apks[0]}"
 cp "${apks[0]}" "$APK"
-echo "Prêt : $APK"
+echo "Prêt : $APK (numéro interne $code)"
