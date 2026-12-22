@@ -60,7 +60,7 @@ Teste `Signal-Desktop/` (ou le dossier donné), sans fenêtre, avec un faux serv
 
 1. Modifier dans `Signal-Desktop/`.
 2. `scripts/tester.sh` (compile aussi), puis `scripts/lancer.sh --dev` pour voir.
-3. `scripts/exporter-patch.sh`, puis committer `patches/vu-par.patch`.
+3. `scripts/exporter-patch.sh`, puis committer `patches/signalz.patch`.
 4. Pour l'utiliser au quotidien sans attendre la prochaine version de Signal : `RECONSTRUIRE=1 scripts/mettre-a-jour.sh`, puis fermer et rouvrir l'appli.
 
 ## Garder Android accordé au PC
@@ -92,19 +92,19 @@ Une fois par copie du dépôt : `git config core.hooksPath .githooks`.
 - Menu des applications : `scripts/ajouter-au-menu.sh`, une fois par machine, quand `versions/actuelle` existe (à relancer si l'icône change)
 - Vérifier tout de suite : `scripts/mettre-a-jour.sh`
 - **Android** : une seconde minuterie lance `scripts/mettre-a-jour-android.sh`. Si Molly a une nouvelle version stable, il reprend le patch de la dernière release (pas le travail en cours), compile, teste, signe et **publie** `vX.Y.Z-molly-A.B.C-D`. `ESSAI=1` : tout faire sauf publier. Journal : `versions/mise-a-jour-android.log`. La copie de travail `Molly/` ne change pas : la mettre à jour (section « Android ») avant la release suivante, `construire-android.sh` refuse sinon.
-- Journal : `versions/mise-a-jour.log` ; passages : `journalctl --user -u signal-vu-par-maj`
+- Journal : `versions/mise-a-jour.log` ; passages : `journalctl --user -u signalz-maj`
 
 **Si une notification annonce un échec** (Signal a trop changé) : l'ancienne version continue de marcher jusqu'à son expiration. Il y a 3 essais, puis attente de la version suivante. Pour adapter le patch :
 
 1. `scripts/exporter-patch.sh`, et committer s'il y a des changements.
 2. Mettre le nouveau numéro dans `VERSION_SIGNAL`, et `mv Signal-Desktop ../Signal-Desktop-ancien`.
-3. `git clone --depth 1 --branch vX.Y.Z https://github.com/signalapp/Signal-Desktop.git Signal-Desktop`, puis `git -C Signal-Desktop apply --reject ../patches/vu-par.patch` ; corriger d'après les `.rej` et les supprimer.
+3. `git clone --depth 1 --branch vX.Y.Z https://github.com/signalapp/Signal-Desktop.git Signal-Desktop`, puis `git -C Signal-Desktop apply --reject ../patches/signalz.patch` ; corriger d'après les `.rej` et les supprimer.
 4. `scripts/installer.sh`, `scripts/exporter-patch.sh`, `scripts/tester.sh`, puis `FORCER=1 scripts/mettre-a-jour.sh`.
 5. Supprimer l'ancienne copie et noter la version dans `CHANGELOG.md`.
 
 ## Sortir une version
 
-1. **Vérifier** : `scripts/tout-verifier.sh X.Y.Z` (affichage Android, tests Android, APK, tests PC ; arrêt au premier échec, journal `versions/verification.log`). Le script écrit son avancement dans `~/.claude/progres/signal-vu-par/verification`, affiché par la barre d'état ; supprimer ce fichier une fois le résultat annoncé, sinon « ✓ » reste. Toute autre tâche de fond écrit aussi le sien (règle et format : `~/.claude/CLAUDE.md`).
+1. **Vérifier** : `scripts/tout-verifier.sh X.Y.Z` (affichage Android, tests Android, APK, tests PC ; arrêt au premier échec, journal `versions/verification.log`). Le script écrit son avancement dans `~/.claude/progres/signalz/verification`, affiché par la barre d'état ; supprimer ce fichier une fois le résultat annoncé, sinon « ✓ » reste. Toute autre tâche de fond écrit aussi le sien (règle et format : `~/.claude/CLAUDE.md`).
 2. **Committer** les changements en cours, avec `CHANGELOG.md` à jour.
 3. **Monter la version** en tête de `CHANGELOG.md` et dans son historique, puis un commit « Version X.Y.Z ».
 4. **Taguer et publier** :

@@ -14,7 +14,7 @@ if [ ! -d "$dossier" ]; then
   git -C "$dossier" apply --3way --index "$PATCH"
   # Icône et identité à part ; pas dans la copie de travail, sinon elles iraient dans le patch
   if [ "$dossier" != "$SOURCE" ]; then
-    sed -i 's/^  "desktopName": ".*"/  "desktopName": "signal-vu-par.desktop"/' "$dossier/package.json"
+    sed -i 's/^  "desktopName": ".*"/  "desktopName": "signalz.desktop"/' "$dossier/package.json"
     # Laisse au Signal officiel l'ouverture des liens sgnl:// et signalcaptcha://
     sed -i "/^ *app\.setAsDefaultProtocolClient('[a-z]*');$/d" "$dossier/app/main.main.ts"
     # Une icône ratée ne doit pas bloquer une mise à jour

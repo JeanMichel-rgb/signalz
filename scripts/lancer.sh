@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Lance la version modifiée avec son propre profil (~/.config/Signal-vu-par).
+# Lance la version modifiée avec son propre profil (~/.config/Signal-signalz).
 # lancer.sh --dev : lance la copie de travail Signal-Desktop/.
 set -euo pipefail
 source "$(dirname "$0")/commun.sh"
@@ -18,7 +18,7 @@ charger_outils "$dossier"
 
 cd "$dossier"
 # En production, Signal ignore NODE_CONFIG : on complète le fichier que « generate » recrée
-CONFIG_LOCALE=config/local-production.json PROFIL="${PROFIL:-vu-par}" node -e '
+CONFIG_LOCALE=config/local-production.json PROFIL="${PROFIL:-signalz}" node -e '
   const fs = require("node:fs");
   const f = process.env.CONFIG_LOCALE;
   const config = JSON.parse(fs.readFileSync(f, "utf8"));

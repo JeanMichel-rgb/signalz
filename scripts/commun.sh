@@ -2,7 +2,7 @@
 RACINE="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 SOURCE="$RACINE/Signal-Desktop"          # copie de travail, pour modifier le code
 VERSIONS="$RACINE/versions"              # versions compilées ; « actuelle » = celle utilisée
-PATCH="$RACINE/patches/vu-par.patch"
+PATCH="$RACINE/patches/signalz.patch"
 REGLES="${REGLES:-$RACINE/regles}"                  # cas de test communs au PC et à Android
 VERSION="$(cat "$RACINE/VERSION_SIGNAL")" # version sur laquelle le patch a été écrit
 MOLLY="${MOLLY:-$RACINE/Molly}"                    # copie de travail Android

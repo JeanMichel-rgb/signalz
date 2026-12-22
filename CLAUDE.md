@@ -15,7 +15,7 @@ Signal modifié pour PC et Android, pour un usage personnel : dans les groupes (
 
 | Morceau | Où | Rôle |
 |---|---|---|
-| Patch PC | `patches/vu-par.patch` | Toute la modification, tests compris (généré, ne pas éditer à la main) |
+| Patch PC | `patches/signalz.patch` | Toute la modification, tests compris (généré, ne pas éditer à la main) |
 | Patch Android | `patches/android.patch` | Pareil pour Molly, variante libre de Signal Android (généré) |
 | Règles communes | `regles/` | Cas que les deux versions doivent réussir : « qui a vu quoi » (`vu-par.json`), onglets (`onglets.json`) |
 | Accord | `ACCORD` | État du PC que la version Android a suivi (écrit par `scripts/accorder.sh`) |

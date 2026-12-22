@@ -35,8 +35,9 @@ Au survol d'une photo : le nom de la personne. Au-delà de 12 photos sur un mess
 |---|---|---|
 | 0.1.0 | 16/12/2026 | Création du projet à partir de `claude-template`. Photos « vu par » dans les groupes, sur Signal Desktop 8.38.0. |
 | 0.2.0 | 16/12/2026 | Mises à jour automatiques, testées avant bascule. Patch réduit (12 lignes dans le code existant de Signal). |
-| 0.3.0 | 16/12/2026 | Icône en bulle noire sur fond blanc (dessin et taille du Signal officiel), entrée « Signal vu par » dans le menu des applications. |
+| 0.3.0 | 16/12/2026 | Icône en bulle noire sur fond blanc (dessin et taille du Signal officiel), entrée dans le menu des applications. |
 | 0.4.0 | 16/12/2026 | Indicateurs de saisie : quelqu'un qui écrit est placé au dernier message reçu. `RECONSTRUIRE=1` pour refaire la version actuelle. Appli renommée « Signalz ». |
+| À sortir | 23/12/2026 | Ancien nom du projet remplacé partout par « signalz ». |
 | 0.7.0 | 22/12/2026 | Passage à Signal Desktop 8.39.3. Onglets réorganisables, épinglables, tailles comme dans un navigateur ; Ctrl+T (PC) et « + » (Android) pour ouvrir une conversation par son nom. Page de paramètres Signalz. L'heure d'un accusé de lecture compte : qui lit un de mes messages a aussi vu ceux arrivés avant. Mises à jour automatiques sur Android. Dépôt rendu public. Corrigé sur Android : les photos « vu par » restaient des lettres. |
 | 0.6.0 | 22/12/2026 | Onglets de conversations sur PC et Android ; liste masquable sur PC. Règles communes rangées dans `regles/`. |
 | 0.5.0 | 21/12/2026 | Nom de la personne au survol de sa photo. Version Android (Molly 8.37.3-2), accordée au PC par des règles communes. Dépôt renommé `signalz`. Test de saisie rendu stable. |
@@ -46,13 +47,13 @@ Au survol d'une photo : le nom de la personne. Au-delà de 12 photos sur un mess
 - **Patch + scripts, sans le code de Signal dans le dépôt** — **pourquoi** : dépôt léger, et le patch se réapplique sur une nouvelle version.
 - **Heure de lecture traitée comme l'heure de saisie** : la plus récente des deux dit quand la personne avait le groupe ouvert. C'est l'heure de l'accusé (`updatedAt` sur PC, `timestamp` de `group_receipts` sur Android), prise sur l'horloge du lecteur, et gardée seulement quand le statut progresse. Ni l'heure d'un « vu » (un média s'ouvre aussi depuis la galerie), ni celle d'une version modifiée — **pourquoi** : ne pas placer quelqu'un sur un message qu'il n'avait pas sous les yeux. Sur Android, tous les accusés chargés sont donc lus, et plus seulement jusqu'à ce que tout le monde soit placé.
 - **Code dans des fichiers à part** ; trois fichiers de Signal sont modifiés, de quelques lignes (`TimelineItem.preload.tsx`, `conversations.preload.ts`, `StorageKeys.std.ts`) — **pourquoi** : moins de conflits aux mises à jour.
-- **Profil séparé `Signal-vu-par`**, associé comme un nouvel appareil — **pourquoi** : ne pas toucher au Signal installé (snap) ni à sa base.
+- **Profil séparé `Signal-signalz`**, associé comme un nouvel appareil — **pourquoi** : ne pas toucher au Signal installé (snap) ni à sa base.
 - **Photos masquées tant que les messages les plus récents ne sont pas chargés** — **pourquoi** : sinon elles s'afficheraient trop haut.
 - **Texte « Lu par » repris de Signal** (`icu:MessageDetailsHeader--Read`) — **pourquoi** : déjà traduit.
 - **Mises à jour faites par nos scripts** (minuterie quotidienne) et non par Signal, dont le système est coupé — **pourquoi** : la version officielle n'a pas le patch.
 - **Icônes recolorées à la compilation** (`scripts/icones.py`), hors du patch — **pourquoi** : pas de conflit si Signal change son logo, et une icône ratée ne bloque pas une mise à jour. `--dev` garde donc l'icône bleue.
 - **Heure de saisie gardée dans la base chiffrée de Signal** (`seenByTypingAt`) — **pourquoi** : Signal l'oublie après quelques secondes, et `localStorage` serait en clair. Un de mes messages ne compte que s'il a été distribué à la personne.
-- **« Signalz » est le nom du dépôt et le nom affiché** (menu, dock, notifications de mise à jour) ; profil, unités systemd `signal-vu-par-maj` et `signal-vu-par.desktop` gardent l'ancien nom, tout comme le nom interne « Signal » — **pourquoi** : le profil associé et sa clé de chiffrement peuvent en dépendre.
+- **« signalz » partout** : dépôt, dossier, profil, minuteries `signalz-maj`, `signalz.desktop`, patch PC `patches/signalz.patch` — **pourquoi** : demande de l'auteur (22/12/2026). « Vu par » ne désigne plus que l'option (`regles/vu-par.json`, textes). Seul le nom interne « Signal » reste, la clé de chiffrement du profil peut en dépendre.
 - **Android : mises à jour par le système intégré de Molly** (variante `website`), avec notre adresse et activé par défaut — **pourquoi** : téléchargement, contrôle de l'empreinte et notification existaient déjà ; trois lignes de Molly changées. L'installation demande un toucher.
 - **Dépôt public** (22/12/2026, choix de l'auteur) — **pourquoi** : le téléphone télécharge l'APK sans jeton d'accès, et l'AGPL demande de fournir le code avec l'APK. Historique vérifié avant : ni secret ni donnée personnelle.
 - **Numéro interne de l'APK** (`versionCode`) : celui de Molly, ou un de plus que le dernier publié — **pourquoi** : tous nos APK portaient le même, impossible de savoir lequel était installé ni de proposer une mise à jour.
