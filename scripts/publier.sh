@@ -7,7 +7,7 @@ tag="${1:?Donner le tag, par exemple v0.7.0}"
 shift
 outils_sdk="${ANDROID_HOME:-$HOME/Android/Sdk}/build-tools/36.0.0"
 PATH="$RACINE/outils/jdk-21/bin:$PATH" "$outils_sdk/apksigner" verify "$APK"
-infos="$("$outils_sdk/aapt2" dump badging "$APK" | head -1)"
+infos="$("$outils_sdk/aapt2" dump badging "$APK" | sed -n 1p)"
 code="$(sed -n "s/.* versionCode='\([0-9]*\)'.*/\1/p" <<< "$infos")"
 molly="$(sed -n "s/.* versionName='\([^']*\)'.*/\1/p" <<< "$infos")"
 grep -q "name='$APPLI_ANDROID'" <<< "$infos" || { echo "Mauvaise appli : $infos" >&2; exit 1; }

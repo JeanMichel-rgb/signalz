@@ -4,7 +4,7 @@ Ce fichier résume **où en est le projet** : ce qui existe, ce qui a été fait
 
 **À tenir à jour** : à chaque release (étape de `PROTOCOLES.md`), et dès qu'un choix, un piège ou une incertitude apparaît, dans le même commit que le changement.
 
-Dernière mise à jour : 22/12/2026, version **0.6.0** (Signal Desktop 8.39.3, Molly 8.37.3-2).
+Dernière mise à jour : 22/12/2026, version **0.7.0** (Signal Desktop 8.39.3, Molly 8.37.3-2).
 
 ---
 
@@ -37,7 +37,7 @@ Au survol d'une photo : le nom de la personne. Au-delà de 12 photos sur un mess
 | 0.2.0 | 16/12/2026 | Mises à jour automatiques, testées avant bascule. Patch réduit (12 lignes dans le code existant de Signal). |
 | 0.3.0 | 16/12/2026 | Icône en bulle noire sur fond blanc (dessin et taille du Signal officiel), entrée « Signal vu par » dans le menu des applications. |
 | 0.4.0 | 16/12/2026 | Indicateurs de saisie : quelqu'un qui écrit est placé au dernier message reçu. `RECONSTRUIRE=1` pour refaire la version actuelle. Appli renommée « Signalz ». |
-| À sortir | 22/12/2026 | Passage à Signal Desktop 8.39.3. Onglets réorganisables, épinglables, tailles comme dans un navigateur ; Ctrl+T (PC) et « + » (Android) pour ouvrir une conversation par son nom. Page de paramètres Signalz. L'heure d'un accusé de lecture compte : qui lit un de mes messages a aussi vu ceux arrivés avant. Mises à jour automatiques sur Android. Dépôt rendu public. Corrigé sur Android : les photos « vu par » restaient des lettres. |
+| 0.7.0 | 22/12/2026 | Passage à Signal Desktop 8.39.3. Onglets réorganisables, épinglables, tailles comme dans un navigateur ; Ctrl+T (PC) et « + » (Android) pour ouvrir une conversation par son nom. Page de paramètres Signalz. L'heure d'un accusé de lecture compte : qui lit un de mes messages a aussi vu ceux arrivés avant. Mises à jour automatiques sur Android. Dépôt rendu public. Corrigé sur Android : les photos « vu par » restaient des lettres. |
 | 0.6.0 | 22/12/2026 | Onglets de conversations sur PC et Android ; liste masquable sur PC. Règles communes rangées dans `regles/`. |
 | 0.5.0 | 21/12/2026 | Nom de la personne au survol de sa photo. Version Android (Molly 8.37.3-2), accordée au PC par des règles communes. Dépôt renommé `signalz`. Test de saisie rendu stable. |
 
