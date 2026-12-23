@@ -36,7 +36,7 @@ charger_outils() {
 # Empreinte de ce que la version Android doit suivre : le patch PC et les règles communes
 empreinte_pc() { cat "$PATCH" "$REGLES"/*.json | sha256sum | cut -d' ' -f1; }
 
-# Index de la dernière release, lu aussi par le téléphone ; « {} » si elle n'en a pas
+# Index de la dernière release, pour numéroter la suivante ; « {} » si elle n'en a pas
 index_publie() {
   local fichier code
   fichier="$(mktemp)"
@@ -61,6 +61,6 @@ gradle_molly() {
     nice -n 15 ./gradlew --max-workers=6 -Dorg.gradle.daemon.idletimeout=60000 \
       '-Dorg.gradle.jvmargs=-Xmx6g -XX:+UseParallelGC' -Pkotlin.daemon.jvmargs=-Xmx4g \
       -PbaseAppTitle=Signalz -PbaseAppFileName=Signalz \
-      -PbasePackageId="$APPLI_ANDROID" -PbuildVariants=prodWebsite "$@"
+      -PbasePackageId="$APPLI_ANDROID" -PbuildVariants=prodStore "$@"
   )
 }

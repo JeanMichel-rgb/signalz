@@ -79,7 +79,7 @@ Une fois par copie du dépôt : `git config core.hooksPath .githooks`.
 - **Préparer** : `scripts/installer-android.sh` (JDK dans `outils/`, SDK dans `~/Android/Sdk`, copie de Molly).
 - **Compiler** : `scripts/construire-android.sh` donne `versions/signalz.apk`, signé, avec un numéro interne plus grand que celui du dernier APK publié.
 - **Clé de signature** : `~/.config/signalz/` (clé et mot de passe), jamais dans le dépôt. **À sauvegarder hors du PC** : sans elle, il faut désinstaller l'appli et réassocier le téléphone.
-- **Mises à jour du téléphone** : une fois par jour, Signalz lit `index-v1.json` dans la dernière release, télécharge l'APK en Wi-Fi et affiche une notification pour l'installer. Réglage : Paramètres > Mises à jour de l'application. **Toute release doit contenir cet index** : toujours publier avec `scripts/publier.sh`.
+- **Mises à jour du téléphone** : à la main, en installant `signalz.apk` de la dernière release par-dessus l'appli, au moins tous les 90 jours. `index-v1.json`, joint à chaque release, ne sert qu'à nos scripts (numéro interne, version de Molly) : **toujours publier avec `scripts/publier.sh`**.
 - **Installer à la main** (la première fois) : activer le débogage USB sur le téléphone, le brancher, puis `scripts/deployer-android.sh`. Les données sont gardées.
 - **Première fois** : dans Signalz sur le téléphone, choisir d'associer l'appli à un compte existant, puis scanner le code depuis Signal > Paramètres > Appareils associés. **Ne jamais y enregistrer le numéro** : cela déconnecterait le Signal officiel.
 - **Test de l'affichage** : `scripts/tester-affichage-android.sh [DOSSIER]` ouvre un faux groupe dans un émulateur jetable, sans compte, et copie des captures. À lancer après un changement d'affichage.
@@ -112,4 +112,4 @@ Une fois par copie du dépôt : `git config core.hooksPath .githooks`.
    git tag vX.Y.Z && git push && git push origin vX.Y.Z
    scripts/publier.sh vX.Y.Z --generate-notes
    ```
-   L'APK doit venir de l'étape 1 ou de `scripts/construire-android.sh` : chaque APK publié a son propre numéro interne. `publier.sh` joint l'APK et l'index des mises à jour. La version PC n'est pas jointe : elle se compile sur le PC (`scripts/installer.sh`).
+   L'APK doit venir de l'étape 1 ou de `scripts/construire-android.sh` : chaque APK publié a son propre numéro interne. `publier.sh` joint l'APK et l'index lu par nos scripts. La version PC n'est pas jointe : elle se compile sur le PC (`scripts/installer.sh`).

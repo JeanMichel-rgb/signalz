@@ -1,6 +1,6 @@
 // Pour tester-affichage-android.sh : écarte les tests de Molly qui ne compilent pas, déjà cassés à l'origine
 allprojects {
-  tasks.matching { it.name == 'compileProdWebsiteDebugAndroidTestKotlin' }.configureEach {
+  tasks.matching { it.name == 'compileProdStoreDebugAndroidTestKotlin' }.configureEach {
     exclude '**/incomingmessageobserver/**', '**/IncomingMessageObserver*', '**/GooglePayTestRule.kt',
       '**/InAppPaymentsRule.kt', '**/InlineDonationPromptTest.kt', '**/megaphone/**', '**/subscription/**',
       '**/backup/v2/**', '**/V2ConversationItemShapeTest.kt'

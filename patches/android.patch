@@ -1,5 +1,5 @@
 diff --git a/app/build.gradle.kts b/app/build.gradle.kts
-index 151ad12..a359a10 100644
+index 151ad12..3db1fa9 100644
 --- a/app/build.gradle.kts
 +++ b/app/build.gradle.kts
 @@ -166,7 +166,9 @@ android {
@@ -13,15 +13,6 @@ index 151ad12..a359a10 100644
      versionName = sourceVersionNameWithRevision
  
      minSdk = libs.versions.minSdk.get().toInt()
-@@ -181,7 +183,7 @@ android {
-     buildConfigField("String", "SIGNAL_CANONICAL_VERSION_NAME", "\"$canonicalVersionName\"")
-     buildConfigField("String", "BACKUP_BASE_NAME", "\"$baseAppFileName\"")
-     buildConfigField("boolean", "FORCE_INTERNAL_USER_FLAG", forceInternalUserFlag)
--    buildConfigField("String", "FDROID_UPDATE_URL", "\"https://molly.im/fdroid/repo\"")
-+    buildConfigField("String", "FDROID_UPDATE_URL", "\"https://github.com/JeanMichel-rgb/signalz/releases/latest/download\"")
- 
-     vectorDrawables.useSupportLibrary = true
- 
 diff --git a/app/src/androidTest/java/org/thoughtcrime/securesms/SignalInstrumentationApplicationContext.kt b/app/src/androidTest/java/org/thoughtcrime/securesms/SignalInstrumentationApplicationContext.kt
 index f675ce8..1dfcd77 100644
 --- a/app/src/androidTest/java/org/thoughtcrime/securesms/SignalInstrumentationApplicationContext.kt
@@ -2480,19 +2471,6 @@ index 7709f64..816c285 100644
        profileSharing = cursor.requireBoolean(RecipientTable.PROFILE_SHARING),
        notificationChannel = cursor.requireString(RecipientTable.NOTIFICATION_CHANNEL),
        sealedSenderAccessMode = RecipientTable.SealedSenderAccessMode.fromMode(cursor.requireInt(RecipientTable.SEALED_SENDER_MODE)),
-diff --git a/app/src/main/java/org/thoughtcrime/securesms/keyvalue/MollyValues.kt b/app/src/main/java/org/thoughtcrime/securesms/keyvalue/MollyValues.kt
-index b7a5ae3..97efcfb 100644
---- a/app/src/main/java/org/thoughtcrime/securesms/keyvalue/MollyValues.kt
-+++ b/app/src/main/java/org/thoughtcrime/securesms/keyvalue/MollyValues.kt
-@@ -45,7 +45,7 @@ class MollyValues internal constructor(store: KeyValueStore, private val context
-   }
- 
-   var logEnabled: Boolean by booleanValue(LOG_ENABLED, true)
--  var updateApkEnabled: Boolean by booleanValue(UPDATE_APK_ENABLED, false)
-+  var updateApkEnabled: Boolean by booleanValue(UPDATE_APK_ENABLED, true)
-   var updateApkIncludeBetaEnabled: Boolean by booleanValue(UPDATE_APK_INCLUDE_BETA, false)
-   var blockUnknownEnabled: Boolean by booleanValue(BLOCK_UNKNOWN, false)
-   var backupInterval: Long by longValue(BACKUP_INTERVAL, TimeUnit.DAYS.toMillis(1))
 diff --git a/app/src/main/java/org/thoughtcrime/securesms/messages/MessageContentProcessor.kt b/app/src/main/java/org/thoughtcrime/securesms/messages/MessageContentProcessor.kt
 index 35823a9..f5492d0 100644
 --- a/app/src/main/java/org/thoughtcrime/securesms/messages/MessageContentProcessor.kt

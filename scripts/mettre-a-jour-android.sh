@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Quand Molly sort une version stable : applique le patch de la dernière release de Signalz, compile, teste,
-# signe et publie l'APK. Le téléphone le propose ensuite. Lancé chaque jour par systemd.
+# signe et publie l'APK. À installer à la main depuis la dernière release. Lancé chaque jour par systemd.
 # Part de la release publiée, jamais du travail en cours. ESSAI=1 : tout faire sauf publier.
 set -uo pipefail
 source "$(dirname "$0")/commun.sh"
@@ -59,12 +59,12 @@ fabriquer() (
   "$RACINE/scripts/construire-android.sh"
   [ -z "${ESSAI:-}" ] || { echo "Essai réussi, rien n'est publié."; exit 0; }
   "$RACINE/scripts/publier.sh" "$base-molly-$cible" --target "$(git -C "$RACINE" rev-parse "$base^{commit}")" \
-    --notes "Signalz ${base#v} sur Molly $cible. Mise à jour automatique : seule la version de Molly change."
+    --notes "Signalz ${base#v} sur Molly $cible. Seule la version de Molly change."
 )
 fabriquer > "$JOURNAL" 2>&1
 if [ $? = 0 ]; then
   rm -f "$VERSIONS"/.echecs-android-*
-  [ -n "${ESSAI:-}" ] || prevenir "Signalz pour Android est prêt" "Molly $cible : le téléphone le proposera d'ici demain."
+  [ -n "${ESSAI:-}" ] || prevenir "Signalz pour Android est prêt" "Molly $cible : à installer depuis github.com/$DEPOT/releases/latest"
 else
   echo $((echecs + 1)) > "$echecs_fichier"
   [ "$echecs" -gt 0 ] || prevenir "Mise à jour Android impossible" "Molly $cible. Détails : $JOURNAL"

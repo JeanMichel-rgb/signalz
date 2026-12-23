@@ -29,7 +29,7 @@ Au survol d'une photo : le nom de la personne. Au-delà de 12 photos sur un mess
 
 **Paramètres Signalz** : page « Signalz » dans les paramètres, sur PC et Android, avec deux interrupteurs : « Vu par » et onglets (activés par défaut, réglés appareil par appareil).
 
-**Mises à jour Android** : chaque jour, le PC reconstruit et publie l'APK si Molly a changé ; le téléphone le télécharge et propose de l'installer.
+**Mises à jour Android** : chaque jour, le PC reconstruit et publie l'APK si Molly a changé. Il s'installe à la main sur le téléphone, depuis la dernière release.
 
 ## 2. Historique
 
@@ -39,6 +39,7 @@ Au survol d'une photo : le nom de la personne. Au-delà de 12 photos sur un mess
 | 0.2.0 | 16/12/2026 | Mises à jour automatiques, testées avant bascule. Patch réduit (12 lignes dans le code existant de Signal). |
 | 0.3.0 | 16/12/2026 | Icône en bulle noire sur fond blanc (dessin et taille du Signal officiel), entrée dans le menu des applications. |
 | 0.4.0 | 16/12/2026 | Indicateurs de saisie : quelqu'un qui écrit est placé au dernier message reçu. `RECONSTRUIRE=1` pour refaire la version actuelle. Appli renommée « Signalz ». |
+| À sortir | 23/12/2026 | Retire d'Android la recherche de mises à jour depuis l'appli, son menu et l'autorisation d'installer des applis. |
 | 0.8.0 | 23/12/2026 | Changer la photo de quelqu'un d'autre, pour soi seulement (PC et Android). Photo à côté de chaque nom dans la fenêtre « + » d'Android, agrandie dans celle de Ctrl+T. Quand on glisse un onglet, les autres lui font de la place en direct. Ancien nom du projet remplacé partout par « signalz ». |
 | 0.7.0 | 22/12/2026 | Passage à Signal Desktop 8.39.3. Onglets réorganisables, épinglables, tailles comme dans un navigateur ; Ctrl+T (PC) et « + » (Android) pour ouvrir une conversation par son nom. Page de paramètres Signalz. L'heure d'un accusé de lecture compte : qui lit un de mes messages a aussi vu ceux arrivés avant. Mises à jour automatiques sur Android. Dépôt rendu public. Corrigé sur Android : les photos « vu par » restaient des lettres. |
 | 0.6.0 | 22/12/2026 | Onglets de conversations sur PC et Android ; liste masquable sur PC. Règles communes rangées dans `regles/`. |
@@ -56,7 +57,7 @@ Au survol d'une photo : le nom de la personne. Au-delà de 12 photos sur un mess
 - **Icônes recolorées à la compilation** (`scripts/icones.py`), hors du patch — **pourquoi** : pas de conflit si Signal change son logo, et une icône ratée ne bloque pas une mise à jour. `--dev` garde donc l'icône bleue.
 - **Heure de saisie gardée dans la base chiffrée de Signal** (`seenByTypingAt`) — **pourquoi** : Signal l'oublie après quelques secondes, et `localStorage` serait en clair. Un de mes messages ne compte que s'il a été distribué à la personne.
 - **« signalz » partout** : dépôt, dossier, profil, minuteries `signalz-maj`, `signalz.desktop`, patch PC `patches/signalz.patch` — **pourquoi** : demande de l'auteur (22/12/2026). « Vu par » ne désigne plus que l'option (`regles/vu-par.json`, textes). Seul le nom interne « Signal » reste, la clé de chiffrement du profil peut en dépendre.
-- **Android : mises à jour par le système intégré de Molly** (variante `website`), avec notre adresse et activé par défaut — **pourquoi** : téléchargement, contrôle de l'empreinte et notification existaient déjà ; trois lignes de Molly changées. L'installation demande un toucher.
+- **Android : pas de mise à jour depuis l'appli** (variante `store` de Molly) — **pourquoi** : la 0.7.0 et la 0.8.0 utilisaient le système intégré de Molly (variante `website`). Sur le téléphone, « Rechercher des mises à jour » ne donnait rien ; cause non cherchée jusqu'au bout, l'auteur a préféré l'installation à la main. L'APK publié et son index étaient corrects.
 - **Dépôt public** (22/12/2026, choix de l'auteur) — **pourquoi** : le téléphone télécharge l'APK sans jeton d'accès, et l'AGPL demande de fournir le code avec l'APK. Historique vérifié avant : ni secret ni donnée personnelle.
 - **Numéro interne de l'APK** (`versionCode`) : celui de Molly, ou un de plus que le dernier publié — **pourquoi** : tous nos APK portaient le même, impossible de savoir lequel était installé ni de proposer une mise à jour.
 - **Android : base Molly, et non Signal** — **pourquoi** : elle s'installe à côté du Signal officiel et s'associe comme un appareil de plus ; le compte principal n'est pas touché.
@@ -99,6 +100,7 @@ Au survol d'une photo : le nom de la personne. Au-delà de 12 photos sur un mess
 - **Android, tests sur émulateur de Molly** : cassés à l'origine. `test-affichage.gradle` écarte ceux qui ne compilent pas, et le patch répare leur lanceur. Captures noires : protection d'écran active par défaut.
 - **Android, pastilles sans initiales** : le dessin des initiales ignore la position demandée ; déplacer le canevas.
 - **Signal 8.39 : composants `axo` déplacés dans le paquet `@signalapp/axo`** (`'@signalapp/axo/tw'` au lieu de `'../../axo/tw.dom.tsx'`). C'est ce qui faisait échouer la mise à jour automatique chaque nuit depuis le 18/12/2026 (`build:rolldown:prod`). Le lanceur `mocha-separator` est passé de `.mjs` à `.mts` : `tester.sh` lit maintenant son nom dans `package.json`.
+- **Dossier du projet renommé** : `pnpm` refuse ensuite de lancer quoi que ce soit dans `Signal-Desktop/` (« patchedDependencies setting has changed »). Relancer `pnpm install --frozen-lockfile`, sans `CI=true`, qui change un autre réglage. Les versions de `versions/` ne sont pas touchées.
 - **Styles Tailwind non régénérés par `tester.sh`** : une classe utilisée nulle part ailleurs dans Signal n'existe qu'après `build:styles:prod`. Les tests de la copie de travail montraient donc des onglets écrasés ; les vraies mises à jour, elles, régénèrent tout. `tester.sh` régénère maintenant les styles.
 - **Ctrl+T : le champ de recherche perdait parfois le focus** quand on rouvrait la fenêtre juste après Échap (la fermeture de la précédente rend le focus à la page). Le champ reprend le focus une image plus tard, et une lettre tapée ailleurs y est renvoyée.
 - **`@container` empêche un élément de prendre la largeur de son contenu** : les onglets épinglés (largeur libre) s'écrasaient. Réservé aux onglets non épinglés.
@@ -118,5 +120,5 @@ Au survol d'une photo : le nom de la personne. Au-delà de 12 photos sur un mess
 - Heure de lecture : « très probable », pas certain. Avec beaucoup de non-lus, la personne a pu lire mon message en haut sans descendre jusqu'aux suivants. Un décalage d'horloge entre son téléphone et le mien peut aussi compter un message arrivé juste après.
 - Une personne dont le dernier message vu n'est pas encore chargé n'apparaît qu'en remontant dans la discussion.
 - Android : utilisé avec un vrai compte sur un vrai téléphone depuis le 22/12/2026 ; tests automatiques dans un faux groupe sur émulateur. Pas de lecture par TalkBack des photos.
-- Android : mises à jour automatiques à partir de la 0.7.0, à installer une première fois à la main. **Pas encore vues de bout en bout sur un vrai téléphone**, ni avec une nouvelle version de Molly. L'APK expire au bout d'environ 90 jours si elles échouent.
+- Android : la publication de nuit n'a encore jamais tourné avec une vraie nouvelle version de Molly (essai à blanc réussi le 23/12/2026). Sans installation à la main, l'APK du téléphone expire au bout d'environ 90 jours.
 - Test des photos : l'étape de saisie a échoué une fois sur la 8.39.3 (22/12/2026), puis a réussi 7 fois de suite ; second échec le même jour, juste après des compilations, puis 10 réussites au repos et 12 avec le processeur saturé. Cause non trouvée ; si cela revient, une mise à jour nocturne peut échouer pour rien et sera retentée la nuit suivante.

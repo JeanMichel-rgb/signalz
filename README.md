@@ -28,7 +28,7 @@ scripts/deployer-android.sh       # téléphone branché, débogage USB activé
 
 L'appli s'installe à côté de Signal. Au premier lancement, l'**associer à un compte existant**, sans y enregistrer son numéro (cela déconnecterait Signal). Toucher une photo affiche le nom. Les onglets sont dans un bandeau sous le titre : le toucher ouvre, la croix ferme l'onglet actif, un appui long puis glisser le déplace, un appui long sans bouger ouvre son menu (épingler, fermer), le « + » ouvre une conversation par son nom, glisser sur le bandeau change d'onglet. La version Android suit la version PC : voir `PROTOCOLES.md`.
 
-Mises à jour : le téléphone télécharge chaque nouvelle version en Wi-Fi et propose de l'installer. La première installation se fait à la main, avec l'APK de la [dernière release](https://github.com/JeanMichel-rgb/signalz/releases/latest).
+Installation et mises à jour : ouvrir la [dernière release](https://github.com/JeanMichel-rgb/signalz/releases/latest) sur le téléphone et installer `signalz.apk` par-dessus l'appli ; les données sont gardées. À faire au moins tous les 90 jours, sinon l'appli expire.
 
 Photo d'une autre personne : sur sa fiche, « Changer la photo (pour moi seulement) » la remplace partout sur cet appareil ; « Remettre la photo d'origine » revient à la sienne. Personne d'autre ne la voit. Sur Android : « Photo (pour moi seulement) ».
 

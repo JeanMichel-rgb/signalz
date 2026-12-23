@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # publier.sh vX.Y.Z [options de gh release create] : publie versions/signalz.apk sur GitHub, avec l'index
-# que le téléphone lit pour se mettre à jour. Une release sans cet index couperait les mises à jour.
+# (numéro interne et version de Molly) que lisent construire-android.sh et mettre-a-jour-android.sh. Toujours le joindre.
 set -euo pipefail
 source "$(dirname "$0")/commun.sh"
 tag="${1:?Donner le tag, par exemple v0.7.0}"
