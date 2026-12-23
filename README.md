@@ -30,6 +30,8 @@ L'appli s'installe à côté de Signal. Au premier lancement, l'**associer à un
 
 Mises à jour : le téléphone télécharge chaque nouvelle version en Wi-Fi et propose de l'installer. La première installation se fait à la main, avec l'APK de la [dernière release](https://github.com/JeanMichel-rgb/signalz/releases/latest).
 
+Photo d'une autre personne : sur sa fiche, « Changer la photo (pour moi seulement) » la remplace partout sur cet appareil ; « Remettre la photo d'origine » revient à la sienne. Personne d'autre ne la voit. Sur Android : « Photo (pour moi seulement) ».
+
 Paramètres : une page « Signalz » dans les paramètres de Signal (PC) et de Molly (Android) active ou désactive « Vu par » et les onglets. Sur Android, le changement vaut à partir de la prochaine conversation ouverte.
 
 ## Limites

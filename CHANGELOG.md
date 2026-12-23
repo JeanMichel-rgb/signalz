@@ -25,6 +25,8 @@ Au survol d'une photo : le nom de la personne. Au-delà de 12 photos sur un mess
 
 **Onglets** : chaque conversation ouverte a un onglet, comme dans un navigateur, gardé au redémarrage. Sur PC, barre au-dessus de la discussion ; Ctrl+Tab / Ctrl+Maj+Tab, Ctrl+W, clic du milieu ; Ctrl+Maj+H masque la liste. Sur Android, bandeau sous le titre : toucher, croix, glisser sur le bandeau. Réorganisables : glisser-déposer et Ctrl+Maj+Page précédente / suivante sur PC, appui long puis glisser sur Android. Tailles comme dans un navigateur : largeur partagée, maximum, jusqu'à la seule photo ; l'onglet actif garde son nom et sa croix. Épinglables (Ctrl+Alt+P ou clic droit sur PC, menu de l'appui long sur Android) : en tête, photo seule. Ctrl+T sur PC, « + » sur Android : choisir une conversation par son nom.
 
+**Photo d'une autre personne** : depuis sa fiche, « Changer la photo (pour moi seulement) » et « Remettre la photo d'origine » (Android : une ligne « Photo (pour moi seulement) »). Elle remplace la sienne partout, même si la personne en change. Réglée appareil par appareil, jamais envoyée.
+
 **Paramètres Signalz** : page « Signalz » dans les paramètres, sur PC et Android, avec deux interrupteurs : « Vu par » et onglets (activés par défaut, réglés appareil par appareil).
 
 **Mises à jour Android** : chaque jour, le PC reconstruit et publie l'APK si Molly a changé ; le téléphone le télécharge et propose de l'installer.
@@ -37,7 +39,7 @@ Au survol d'une photo : le nom de la personne. Au-delà de 12 photos sur un mess
 | 0.2.0 | 16/12/2026 | Mises à jour automatiques, testées avant bascule. Patch réduit (12 lignes dans le code existant de Signal). |
 | 0.3.0 | 16/12/2026 | Icône en bulle noire sur fond blanc (dessin et taille du Signal officiel), entrée dans le menu des applications. |
 | 0.4.0 | 16/12/2026 | Indicateurs de saisie : quelqu'un qui écrit est placé au dernier message reçu. `RECONSTRUIRE=1` pour refaire la version actuelle. Appli renommée « Signalz ». |
-| À sortir | 23/12/2026 | Ancien nom du projet remplacé partout par « signalz ». |
+| À sortir | 23/12/2026 | Changer la photo de quelqu'un d'autre, pour soi seulement (PC et Android). Photo à côté de chaque nom dans la fenêtre « + » d'Android, agrandie dans celle de Ctrl+T. Quand on glisse un onglet, les autres lui font de la place en direct. Ancien nom du projet remplacé partout par « signalz ». |
 | 0.7.0 | 22/12/2026 | Passage à Signal Desktop 8.39.3. Onglets réorganisables, épinglables, tailles comme dans un navigateur ; Ctrl+T (PC) et « + » (Android) pour ouvrir une conversation par son nom. Page de paramètres Signalz. L'heure d'un accusé de lecture compte : qui lit un de mes messages a aussi vu ceux arrivés avant. Mises à jour automatiques sur Android. Dépôt rendu public. Corrigé sur Android : les photos « vu par » restaient des lettres. |
 | 0.6.0 | 22/12/2026 | Onglets de conversations sur PC et Android ; liste masquable sur PC. Règles communes rangées dans `regles/`. |
 | 0.5.0 | 21/12/2026 | Nom de la personne au survol de sa photo. Version Android (Molly 8.37.3-2), accordée au PC par des règles communes. Dépôt renommé `signalz`. Test de saisie rendu stable. |
@@ -108,7 +110,8 @@ Au survol d'une photo : le nom de la personne. Au-delà de 12 photos sur un mess
 
 ## 5. Incertitudes / à faire
 
-- **À faire (0.8.0) : changer la photo de quelqu'un d'autre, chez moi seulement**, sur PC et Android. Depuis la fiche de la personne : choisir une photo, remettre celle d'origine. Visible partout (liste, messages, onglets, « vu par », notifications), même si la personne change la sienne. Choix de l'auteur (22/12/2026) : réglée séparément sur chaque appareil, sans synchronisation, et **gardée d'une version à l'autre**. Donc rangée avec les données de l'appli (profil sur PC, stockage interne sur Android), jamais dans le dossier d'une version ; à vérifier par un test de mise à jour.
+- **Glisser un onglet** : pendant le geste, seul l'affichage change (PC : `order` en CSS, Android : décalage des vues) ; l'ordre n'est enregistré qu'au lâcher. Lâché hors de la barre sur PC, l'onglet revient à sa place. Piège de test : Playwright n'envoie pas de `dragover` quand un mouvement entre dans un autre élément, une vraie souris si.
+- **Photo choisie pour quelqu'un** : gardée à part, l'originale reste intacte. PC : `ts/util/localPhotos.dom.ts`, dans la base chiffrée du profil (réglage `signalzPhotos`, image de 400 px), plutôt qu'un fichier que le nettoyage de Signal prendrait pour un orphelin. Android : `contacts/avatars/LocalPhotos.kt`, fichiers chiffrés dans leur propre dossier, hors de celui des photos de Signal, que ses sauvegardes et sa synchronisation lisent. Sans adresse (`getUri` nul), elle ne part pas avec un contact partagé. **Pas dans les sauvegardes Android** : à remettre après un changement de téléphone.
 - Fonctionne avec un vrai compte (16/12/2026). Grand groupe : pas vérifié (fluidité, défilement).
 - Mise à jour essayée de 8.37.0 vers 8.38.0, pas encore vers une version sortie après le patch.
 - Une compilation **expire environ 90 jours** après la date de la version de Signal, et Signal peut refuser plus tôt une version trop ancienne : si les mises à jour échouent longtemps, adapter le patch.

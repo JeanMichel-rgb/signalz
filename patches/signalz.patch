@@ -1,11 +1,19 @@
 diff --git a/_locales/en/messages.json b/_locales/en/messages.json
-index 19ccc0e..de685d4 100644
+index 19ccc0e..a195cfd 100644
 --- a/_locales/en/messages.json
 +++ b/_locales/en/messages.json
-@@ -711,6 +711,42 @@
+@@ -711,6 +711,50 @@
      "messageformat": "Unpin chat",
      "description": "Undoes Archive Conversation action, and unpins the conversation from the top of the conversation list"
    },
++  "icu:Signalz--photo--choose": {
++    "messageformat": "Change photo (only for me)",
++    "description": "Button on the page of a contact: chooses a photo shown instead of theirs, on this device only"
++  },
++  "icu:Signalz--photo--restore": {
++    "messageformat": "Go back to their own photo",
++    "description": "Button on the page of a contact: removes the photo chosen on this device"
++  },
 +  "icu:Signalz--settings": {
 +    "messageformat": "Signalz",
 +    "description": "Title of the settings page for the features added by Signalz"
@@ -46,13 +54,19 @@ index 19ccc0e..de685d4 100644
      "messageformat": "You can only pin up to {maxPinnedConversations, plural, one {# chat} other {# chats}}",
      "description": "Shown in a toast when a user attempts to pin more than the maximum number of chats"
 diff --git a/_locales/fr/messages.json b/_locales/fr/messages.json
-index a6b8710..52adc39 100644
+index a6b8710..f957172 100644
 --- a/_locales/fr/messages.json
 +++ b/_locales/fr/messages.json
-@@ -524,6 +524,33 @@
+@@ -524,6 +524,39 @@
    "icu:unpinConversation": {
      "messageformat": "Détacher la conversation"
    },
++  "icu:Signalz--photo--choose": {
++    "messageformat": "Changer la photo (pour moi seulement)"
++  },
++  "icu:Signalz--photo--restore": {
++    "messageformat": "Remettre la photo d'origine"
++  },
 +  "icu:Signalz--settings": {
 +    "messageformat": "Signalz"
 +  },
@@ -286,6 +300,63 @@ index 5447c72..7a8457e 100644
                {isInternalUser ? (
                  <PreferencesButton
                    symbol="bolt"
+diff --git a/ts/components/conversation/ContactModal.dom.tsx b/ts/components/conversation/ContactModal.dom.tsx
+index effa502..35bc3d9 100644
+--- a/ts/components/conversation/ContactModal.dom.tsx
++++ b/ts/components/conversation/ContactModal.dom.tsx
+@@ -71,6 +71,7 @@ type PropsActionType = {
+   hideContactModal: () => void;
+   onNavigateToDonate: () => void;
+   onOpenEditNicknameAndNoteModal: () => void;
++  renderLocalPhotoButton?: () => ReactNode;
+   onOutgoingAudioCallInConversation: (conversationId: string) => unknown;
+   onOutgoingVideoCallInConversation: (conversationId: string) => unknown;
+   removeClientFromCall: (payload: RemoveClientType) => void;
+@@ -137,6 +138,7 @@ export function ContactModal({
+   onOutgoingVideoCallInConversation,
+   removeClientFromCall,
+   removeMemberFromGroup,
++  renderLocalPhotoButton,
+   sendRemoteMute,
+   showConversation,
+   startAvatarDownload,
+@@ -529,6 +531,8 @@ export function ContactModal({
+                       <span>{i18n('icu:ContactModal--nickname')}</span>
+                     </button>
+                   )}
++                  {canHaveNicknameAndNote(contact) &&
++                    renderLocalPhotoButton?.()}
+ 
+                   {!contact.isMe &&
+                     (contact.isBlocked ? (
+diff --git a/ts/components/conversation/conversation-details/ConversationDetails.dom.tsx b/ts/components/conversation/conversation-details/ConversationDetails.dom.tsx
+index 560bb90..d0ae11d 100644
+--- a/ts/components/conversation/conversation-details/ConversationDetails.dom.tsx
++++ b/ts/components/conversation/conversation-details/ConversationDetails.dom.tsx
+@@ -133,6 +133,7 @@ type ActionProps = {
+   onDeleteNicknameAndNote: () => void;
+   onNavigateToDonate: () => void;
+   onOpenEditNicknameAndNoteModal: () => void;
++  renderLocalPhotoButton?: () => ReactNode;
+   onOutgoingAudioCallInConversation: (conversationId: string) => unknown;
+   onOutgoingVideoCallInConversation: (conversationId: string) => unknown;
+   pushPanelForConversation: PushPanelForConversationActionType;
+@@ -211,6 +212,7 @@ export function ConversationDetails({
+   onDeleteNicknameAndNote,
+   onNavigateToDonate,
+   onOpenEditNicknameAndNoteModal,
++  renderLocalPhotoButton,
+   onOutgoingAudioCallInConversation,
+   onOutgoingVideoCallInConversation,
+   pendingApprovalMemberships,
+@@ -623,6 +625,7 @@ export function ConversationDetails({
+                 }
+               />
+             )}
++            {canHaveNicknameAndNote(conversation) && renderLocalPhotoButton?.()}
+             {selectedNavTab === NavTab.Chats && (
+               <AxoClickableItem.Root
+                 symbol="palette"
 diff --git a/ts/models/conversations.preload.ts b/ts/models/conversations.preload.ts
 index 0c8a2b8..6070776 100644
 --- a/ts/models/conversations.preload.ts
@@ -445,12 +516,85 @@ index 54f89c5..6837351 100644
        renderConversationView={renderConversationView}
        renderLeftPane={renderLeftPane}
        renderMiniPlayer={renderMiniPlayer}
+diff --git a/ts/state/smart/ContactModal.preload.tsx b/ts/state/smart/ContactModal.preload.tsx
+index 7871dbe..a6e9a04 100644
+--- a/ts/state/smart/ContactModal.preload.tsx
++++ b/ts/state/smart/ContactModal.preload.tsx
+@@ -3,6 +3,7 @@
+ 
+ import { memo, useCallback, useMemo } from 'react';
+ import { useSelector } from 'react-redux';
++import { AxoSymbol } from '@signalapp/axo/AxoSymbol';
+ import { ContactModal } from '../../components/conversation/ContactModal.dom.tsx';
+ import { getAreWeASubscriber, getItems } from '../selectors/items.dom.ts';
+ import { getIntl, getTheme, getVersion } from '../selectors/user.std.ts';
+@@ -28,8 +29,21 @@ import { isCallLinkAdmin } from '../../types/CallLink.std.ts';
+ import { isFeaturedEnabledSelector } from '../../util/isFeatureEnabled.dom.ts';
+ import { useNavActions } from '../ducks/nav.std.ts';
+ import { NavTab, SettingsPage } from '../../types/Nav.std.ts';
++import type { LocalPhotoItemProps } from './LocalPhotoButton.dom.tsx';
++import { SmartLocalPhotoButton } from './LocalPhotoButton.dom.tsx';
+ import { getIsInFullScreenCall } from '../selectors/isInFullScreenCall.std.ts';
+ 
++function LocalPhotoItem({ label, onClick, symbol }: LocalPhotoItemProps) {
++  return (
++    <button type="button" className="ContactModal__button" onClick={onClick}>
++      <span className="ContactModal__bubble-icon">
++        <AxoSymbol.Icon symbol={symbol} size={20} label={null} />
++      </span>
++      <span>{label}</span>
++    </button>
++  );
++}
++
+ export const SmartContactModal = memo(function SmartContactModal() {
+   const i18n = useSelector(getIntl);
+   const theme = useSelector(getTheme);
+@@ -168,6 +182,12 @@ export const SmartContactModal = memo(function SmartContactModal() {
+       onOutgoingVideoCallInConversation={onOutgoingVideoCallInConversation}
+       removeClientFromCall={removeClientFromCall}
+       removeMemberFromGroup={removeMemberFromGroup}
++      renderLocalPhotoButton={() => (
++        <SmartLocalPhotoButton
++          conversationId={contact.id}
++          Item={LocalPhotoItem}
++        />
++      )}
+       sendRemoteMute={sendRemoteMute}
+       showConversation={showConversation}
+       startAvatarDownload={() => startAvatarDownload(contact.id)}
+diff --git a/ts/state/smart/ConversationDetails.preload.tsx b/ts/state/smart/ConversationDetails.preload.tsx
+index 75a30cd..fe6dc42 100644
+--- a/ts/state/smart/ConversationDetails.preload.tsx
++++ b/ts/state/smart/ConversationDetails.preload.tsx
+@@ -4,6 +4,8 @@
+ import lodash from 'lodash';
+ import { memo, useCallback, useState, useEffect } from 'react';
+ import { useSelector } from 'react-redux';
++import { AxoClickableItem } from '@signalapp/axo/AxoClickableItem';
++import { SmartLocalPhotoButton } from './LocalPhotoButton.dom.tsx';
+ import { ConversationDetails } from '../../components/conversation/conversation-details/ConversationDetails.dom.tsx';
+ import {
+   getGroupSizeHardLimit,
+@@ -267,6 +269,12 @@ export const SmartConversationDetails = memo(function SmartConversationDetails({
+ 
+   return (
+     <ConversationDetails
++      renderLocalPhotoButton={() => (
++        <SmartLocalPhotoButton
++          conversationId={conversationId}
++          Item={AxoClickableItem.Root}
++        />
++      )}
+       acceptConversation={acceptConversation}
+       addMembersToGroup={addMembersToGroup}
+       areWeASubscriber={areWeASubscriber}
 diff --git a/ts/state/smart/ConversationTabs.preload.tsx b/ts/state/smart/ConversationTabs.preload.tsx
 new file mode 100644
-index 0000000..69af0d6
+index 0000000..bedb118
 --- /dev/null
 +++ b/ts/state/smart/ConversationTabs.preload.tsx
-@@ -0,0 +1,563 @@
+@@ -0,0 +1,640 @@
 +// Copyright 2026 Signal Messenger, LLC
 +// SPDX-License-Identifier: AGPL-3.0-only
 +
@@ -459,11 +603,12 @@ index 0000000..69af0d6
 +  useCallback,
 +  useEffect,
 +  useEffectEvent,
++  useLayoutEffect,
 +  useMemo,
 +  useRef,
 +  useState,
 +} from 'react';
-+import type { DragEvent, JSX, MouseEvent } from 'react';
++import type { DragEvent, JSX, MouseEvent, RefObject } from 'react';
 +import { useSelector } from 'react-redux';
 +
 +import { AxoContextMenu } from '@signalapp/axo/AxoContextMenu';
@@ -474,6 +619,7 @@ index 0000000..69af0d6
 +import { AxoIconButton } from '@signalapp/axo/AxoIconButton';
 +import { tw } from '@signalapp/axo/tw';
 +import { useHasAnyOverlay } from '../../hooks/useKeyboardShortcuts.dom.tsx';
++import { useReducedMotion } from '../../hooks/useReducedMotion.dom.ts';
 +import type { ConversationType } from '../ducks/conversations.preload.ts';
 +import type { LocalizerType } from '../../types/Util.std.ts';
 +import type { ConversationTabsAction } from '../../util/conversationTabs.std.ts';
@@ -495,12 +641,65 @@ index 0000000..69af0d6
 +// Enough to find a chat by typing its name
 +const MAX_RESULTS = 50;
 +
++const SLIDE_DURATION = 150;
++
++function getTabElements(strip: HTMLElement): ReadonlyArray<HTMLElement> {
++  return Array.from(strip.querySelectorAll<HTMLElement>('[data-tab]'));
++}
++
++// Tabs that change places slide to the new one instead of jumping there
++function useTabsSliding(
++  stripRef: RefObject<HTMLDivElement | null>,
++  shownTabs: ReadonlyArray<string>
++): void {
++  const reducedMotion = useReducedMotion();
++  const previous = useRef<{
++    tabs: ReadonlyArray<string>;
++    lefts: Map<string, number>;
++  }>({ tabs: [], lefts: new Map() });
++  useLayoutEffect(() => {
++    const strip = stripRef.current;
++    if (!strip) {
++      return;
++    }
++    const before = previous.current;
++    const lefts = new Map<string, number>();
++    // Only the order changed: opening or closing a tab does not slide
++    const reordered =
++      before.tabs.length === shownTabs.length &&
++      before.tabs.some((id, index) => id !== shownTabs[index]) &&
++      shownTabs.every(id => before.lefts.has(id));
++    for (const element of getTabElements(strip)) {
++      const id = element.dataset.tab ?? '';
++      const left = element.offsetLeft;
++      lefts.set(id, left);
++      const moved = (before.lefts.get(id) ?? left) - left;
++      if (reordered && moved !== 0 && !reducedMotion) {
++        // From where it is seen, even in the middle of a previous slide
++        const { transform } = getComputedStyle(element);
++        const offset =
++          moved + (transform === 'none' ? 0 : new DOMMatrix(transform).m41);
++        for (const animation of element.getAnimations()) {
++          animation.cancel();
++        }
++        element.animate(
++          [{ transform: `translateX(${offset}px)` }, { transform: 'none' }],
++          { duration: SLIDE_DURATION, easing: 'ease-out' }
++        );
++      }
++    }
++    previous.current = { tabs: shownTabs, lefts };
++  });
++}
++
 +function TabAvatar({
 +  conversation,
 +  i18n,
++  size = AvatarSize.TWENTY,
 +}: {
 +  conversation: ConversationType;
 +  i18n: LocalizerType;
++  size?: AvatarSize;
 +}): JSX.Element {
 +  return (
 +    <Avatar
@@ -513,7 +712,7 @@ index 0000000..69af0d6
 +      i18n={i18n}
 +      phoneNumber={conversation.phoneNumber}
 +      profileName={conversation.profileName}
-+      size={AvatarSize.TWENTY}
++      size={size}
 +      title={conversation.title}
 +    />
 +  );
@@ -634,7 +833,11 @@ index 0000000..69af0d6
 +                onMouseMove={() => setHighlighted(index)}
 +                onClick={() => onOpen(conversation.id)}
 +              >
-+                <TabAvatar conversation={conversation} i18n={i18n} />
++                <TabAvatar
++                  conversation={conversation}
++                  i18n={i18n}
++                  size={AvatarSize.TWENTY_EIGHT}
++                />
 +                <span className={tw('truncate')}>{conversation.title}</span>
 +              </button>
 +            ))}
@@ -777,26 +980,37 @@ index 0000000..69af0d6
 +      return () => window.removeEventListener('keydown', onKeydown, true);
 +    }, [apply, hasOverlay, pinned, selectedConversationId, tabs, toggleList]);
 +
-+    // Where a dragged tab would land: before or after this tab
-+    const [dropTarget, setDropTarget] = useState<{
-+      id: string;
-+      after: boolean;
-+    }>();
-+    const getDropTarget = (event: DragEvent<HTMLElement>, id: string) => {
-+      const { left, width } = event.currentTarget.getBoundingClientRect();
-+      const pastMiddle = event.clientX > left + width / 2;
-+      const rtl = getComputedStyle(event.currentTarget).direction === 'rtl';
-+      return { id, after: pastMiddle !== rtl };
-+    };
-+    const drop = (dragged: string, target: { id: string; after: boolean }) => {
-+      const from = tabs.indexOf(dragged);
-+      const position = tabs.indexOf(target.id) + (target.after ? 1 : 0);
-+      // Counted without the dragged tab, which leaves its place
-+      apply({
-+        type: 'move',
-+        conversationId: dragged,
-+        index: from < position ? position - 1 : position,
-+      });
++    // While a tab is dragged, the others make room for it at once, as in a web
++    // browser. Only shown so: the order is saved when it is dropped.
++    const [dragged, setDragged] = useState<{ id: string; index: number }>();
++    const stripRef = useRef<HTMLDivElement>(null);
++    const shownTabs = useMemo(
++      () =>
++        dragged
++          ? applyConversationTabsAction(
++              { tabs, active: selectedConversationId, pinned },
++              {
++                type: 'move',
++                conversationId: dragged.id,
++                index: dragged.index,
++              }
++            ).tabs
++          : tabs,
++      [dragged, tabs, selectedConversationId, pinned]
++    );
++    useTabsSliding(stripRef, shownTabs);
++
++    // How many other tabs have their middle before the mouse
++    const getDragIndex = (event: DragEvent<HTMLElement>, id: string) => {
++      const strip = event.currentTarget;
++      const x =
++        event.clientX - strip.getBoundingClientRect().left + strip.scrollLeft;
++      const rtl = getComputedStyle(strip).direction === 'rtl';
++      return getTabElements(strip).filter(element => {
++        // Where it is going, even if it is still sliding
++        const middle = element.offsetLeft + element.offsetWidth / 2;
++        return element.dataset.tab !== id && (rtl ? middle > x : middle < x);
++      }).length;
 +    };
 +
 +    // As in a web browser: closing tabs with the mouse keeps the others at
@@ -818,11 +1032,49 @@ index 0000000..69af0d6
 +          onClick={toggleList}
 +        />
 +        <div
-+          className={tw('flex min-w-0 flex-1 gap-1 overflow-x-auto')}
++          ref={stripRef}
++          className={tw('relative flex min-w-0 flex-1 gap-1 overflow-x-auto')}
 +          role="tablist"
 +          tabIndex={-1}
 +          aria-orientation="horizontal"
 +          onMouseLeave={() => setFrozenWidth(undefined)}
++          onDragOver={event => {
++            if (!dragged || !event.dataTransfer.types.includes(DRAG_TYPE)) {
++              return;
++            }
++            event.preventDefault();
++            const { dataTransfer } = event;
++            dataTransfer.dropEffect = 'move';
++            const index = getDragIndex(event, dragged.id);
++            if (index !== dragged.index) {
++              setDragged({ id: dragged.id, index });
++            }
++          }}
++          onDragLeave={event => {
++            // Dropped outside of the strip, it goes back to its place
++            const { relatedTarget } = event;
++            if (
++              dragged &&
++              !(
++                relatedTarget instanceof Node &&
++                event.currentTarget.contains(relatedTarget)
++              )
++            ) {
++              setDragged({ id: dragged.id, index: tabs.indexOf(dragged.id) });
++            }
++          }}
++          onDrop={event => {
++            if (!dragged) {
++              return;
++            }
++            event.preventDefault();
++            apply({
++              type: 'move',
++              conversationId: dragged.id,
++              index: getDragIndex(event, dragged.id),
++            });
++            setDragged(undefined);
++          }}
 +          onWheel={event => {
 +            // When even the photos do not fit, the wheel scrolls the strip
 +            const { currentTarget } = event;
@@ -848,40 +1100,16 @@ index 0000000..69af0d6
 +              <AxoContextMenu.Root key={id}>
 +                <AxoContextMenu.Trigger>
 +                  <div
-+                    data-tab
++                    data-tab={id}
 +                    data-pinned={isPinned || undefined}
 +                    draggable
 +                    onDragStart={event => {
 +                      const { dataTransfer } = event;
 +                      dataTransfer.setData(DRAG_TYPE, id);
 +                      dataTransfer.effectAllowed = 'move';
++                      setDragged({ id, index: tabs.indexOf(id) });
 +                    }}
-+                    onDragOver={event => {
-+                      if (!event.dataTransfer.types.includes(DRAG_TYPE)) {
-+                        return;
-+                      }
-+                      event.preventDefault();
-+                      const { dataTransfer } = event;
-+                      dataTransfer.dropEffect = 'move';
-+                      const target = getDropTarget(event, id);
-+                      if (
-+                        dropTarget?.id !== target.id ||
-+                        dropTarget.after !== target.after
-+                      ) {
-+                        setDropTarget(target);
-+                      }
-+                    }}
-+                    onDragLeave={() => setDropTarget(undefined)}
-+                    onDragEnd={() => setDropTarget(undefined)}
-+                    onDrop={event => {
-+                      const dragged = event.dataTransfer.getData(DRAG_TYPE);
-+                      if (!dragged) {
-+                        return;
-+                      }
-+                      event.preventDefault();
-+                      setDropTarget(undefined);
-+                      drop(dragged, getDropTarget(event, id));
-+                    }}
++                    onDragEnd={() => setDragged(undefined)}
 +                    // Tabs share the strip up to 15rem each, and shrink down to the
 +                    // photo alone; the active one keeps its name and its cross.
 +                    // Pinned ones are the photo alone, as in a web browser.
@@ -893,27 +1121,20 @@ index 0000000..69af0d6
 +                      isActive
 +                        ? 'bg-secondary text-primary'
 +                        : 'text-secondary hover:bg-primary-pressed',
-+                      !isPinned && (isActive ? 'min-w-36' : 'min-w-11')
++                      !isPinned && (isActive ? 'min-w-36' : 'min-w-11'),
++                      dragged?.id === id && 'opacity-50'
 +                    )}
-+                    style={
-+                      frozenWidth === undefined || isPinned
-+                        ? undefined
-+                        : { flex: `0 0 ${frozenWidth}px` }
-+                    }
++                    style={{
++                      order: shownTabs.indexOf(id),
++                      ...(frozenWidth !== undefined &&
++                        !isPinned && { flex: `0 0 ${frozenWidth}px` }),
++                    }}
 +                    ref={element => {
-+                      if (isActive) {
++                      if (isActive && !dragged) {
 +                        element?.scrollIntoView({ block: 'nearest' });
 +                      }
 +                    }}
 +                  >
-+                    {dropTarget?.id === id && (
-+                      <span
-+                        className={tw(
-+                          'pointer-events-none absolute inset-y-1 w-0.5 rounded-full bg-accent',
-+                          dropTarget.after ? '-inset-e-0.5' : '-inset-s-0.5'
-+                        )}
-+                      />
-+                    )}
 +                    <button
 +                      type="button"
 +                      role="tab"
@@ -1014,6 +1235,101 @@ index 0000000..69af0d6
 +    );
 +  }
 +);
+diff --git a/ts/state/smart/LocalPhotoButton.dom.tsx b/ts/state/smart/LocalPhotoButton.dom.tsx
+new file mode 100644
+index 0000000..c714f7f
+--- /dev/null
++++ b/ts/state/smart/LocalPhotoButton.dom.tsx
+@@ -0,0 +1,89 @@
++// Copyright 2026 Signal Messenger, LLC
++// SPDX-License-Identifier: AGPL-3.0-only
++
++import { memo, useCallback, useRef } from 'react';
++import type { ChangeEvent, ComponentType, JSX } from 'react';
++import { useSelector } from 'react-redux';
++
++import { createLogger } from '../../logging/log.std.ts';
++import * as Errors from '../../types/errors.std.ts';
++import { drop } from '../../util/drop.std.ts';
++import { removeLocalPhoto, setLocalPhoto } from '../../util/localPhotos.dom.ts';
++import { getConversationSelector } from '../selectors/conversations.dom.ts';
++import { getItems } from '../selectors/items.dom.ts';
++import { getIntl } from '../selectors/user.std.ts';
++
++const log = createLogger('LocalPhotoButton');
++
++async function choosePhoto(conversationId: string, file: File): Promise<void> {
++  try {
++    await setLocalPhoto(conversationId, file);
++  } catch (error) {
++    log.error('Unable to use this photo', Errors.toLogFormat(error));
++  }
++}
++
++export type LocalPhotoItemProps = Readonly<{
++  label: string;
++  onClick: () => void;
++  symbol: 'photo' | 'trash';
++}>;
++
++// Chooses the photo shown on this device for someone else, or goes back to their
++// own. `Item` gives each button the look of the page around it.
++export const SmartLocalPhotoButton = memo(function SmartLocalPhotoButton({
++  conversationId,
++  Item,
++}: {
++  conversationId: string;
++  Item: ComponentType<LocalPhotoItemProps>;
++}): JSX.Element {
++  const i18n = useSelector(getIntl);
++  const { serviceId } = useSelector(getConversationSelector)(conversationId);
++  const photos = useSelector(getItems).signalzPhotos;
++  const inputRef = useRef<HTMLInputElement>(null);
++
++  const onChange = useCallback(
++    (event: ChangeEvent<HTMLInputElement>) => {
++      const file = event.target.files?.[0];
++      // Choosing the same file again must work too
++      // oxlint-disable-next-line no-param-reassign
++      event.target.value = '';
++      if (file) {
++        drop(choosePhoto(conversationId, file));
++      }
++    },
++    [conversationId]
++  );
++
++  const onChoose = useCallback(() => inputRef.current?.click(), []);
++  const onRestore = useCallback(
++    () => drop(removeLocalPhoto(conversationId)),
++    [conversationId]
++  );
++
++  return (
++    <>
++      <Item
++        label={i18n('icu:Signalz--photo--choose')}
++        onClick={onChoose}
++        symbol="photo"
++      />
++      {photos?.[serviceId ?? conversationId] && (
++        <Item
++          label={i18n('icu:Signalz--photo--restore')}
++          onClick={onRestore}
++          symbol="trash"
++        />
++      )}
++      <input
++        ref={inputRef}
++        type="file"
++        accept="image/*"
++        aria-label={i18n('icu:Signalz--photo--choose')}
++        hidden
++        onChange={onChange}
++      />
++    </>
++  );
++});
 diff --git a/ts/state/smart/Preferences.preload.tsx b/ts/state/smart/Preferences.preload.tsx
 index 65db330..67d1e19 100644
 --- a/ts/state/smart/Preferences.preload.tsx
@@ -1236,10 +1552,10 @@ index 354325e..526e5ae 100644
  });
 diff --git a/ts/test-mock/messaging/conversation_tabs_test.node.ts b/ts/test-mock/messaging/conversation_tabs_test.node.ts
 new file mode 100644
-index 0000000..2f9f2d3
+index 0000000..d57aa7a
 --- /dev/null
 +++ b/ts/test-mock/messaging/conversation_tabs_test.node.ts
-@@ -0,0 +1,223 @@
+@@ -0,0 +1,256 @@
 +// Copyright 2026 Signal Messenger, LLC
 +// SPDX-License-Identifier: AGPL-3.0-only
 +
@@ -1346,12 +1662,42 @@ index 0000000..2f9f2d3
 +
 +    // Tabs can be dragged elsewhere: here after the last one
 +    const target = tab(carol).locator('xpath=..');
++    const from = await tab(alice).boundingBox();
 +    const box = await target.boundingBox();
-+    await tab(alice)
-+      .locator('xpath=..')
-+      .dragTo(target, {
-+        targetPosition: { x: (box?.width ?? 0) - 4, y: (box?.height ?? 0) / 2 },
-+      });
++    if (!from || !box) {
++      throw new Error('Tabs must be visible');
++    }
++    const y = box.y + box.height / 2;
++    const expectShown = (order: Array<PrimaryDevice>) =>
++      expect(async () => {
++        const boxes = await Promise.all(
++          order.map(contact => tab(contact).boundingBox())
++        );
++        const lefts = boxes.map(each => each?.x ?? NaN);
++        expect(lefts).toEqual(lefts.toSorted((a, b) => a - b));
++      }).toPass({ timeout: 5000 });
++    // Playwright skips the `dragover` of a move that enters another element,
++    // where a real mouse keeps sending it: a few small moves at the end
++    const dragAfterCarol = async () => {
++      const x = box.x + box.width - 4;
++      await page.mouse.move(x, y, { steps: 10 });
++      for (const step of [1, 2, 3]) {
++        // oxlint-disable-next-line no-await-in-loop
++        await page.mouse.move(x - step, y);
++      }
++    };
++    await page.mouse.move(from.x + from.width / 2, y);
++    await page.mouse.down();
++    await dragAfterCarol();
++    // The others already made room for it, before it is dropped
++    await expectShown([bob, carol, alice]);
++    await shot('1a-dragging');
++    // Out of the strip, it goes back to its place
++    await page.mouse.move(box.x, y + 300, { steps: 5 });
++    await expectShown([alice, bob, carol]);
++    await dragAfterCarol();
++    await expectShown([bob, carol, alice]);
++    await page.mouse.up();
 +    await expectTabs(page, [bob, carol, alice], bob);
 +    await shot('1b-dragged');
 +    // And the active one moved with the keyboard
@@ -1408,6 +1754,9 @@ index 0000000..2f9f2d3
 +    await page.keyboard.type(bob.profileName, { delay: 20 });
 +    await expect(search).toHaveValue(bob.profileName);
 +    await expect(search).toBeFocused();
++    await expect(
++      dialog.getByRole('option').first().locator('.module-Avatar')
++    ).toBeVisible();
 +    await expect(dialog.getByRole('option').first()).toHaveAccessibleName(
 +      bob.profileName
 +    );
@@ -1461,6 +1810,119 @@ index 0000000..2f9f2d3
 +    await expect(page.getByTestId('ConversationTabs')).toHaveCount(0);
 +    await page.keyboard.press('Control+T');
 +    await expect(page.getByTestId('OpenConversationDialog')).toHaveCount(0);
++  });
++});
+diff --git a/ts/test-mock/messaging/local_photo_test.node.ts b/ts/test-mock/messaging/local_photo_test.node.ts
+new file mode 100644
+index 0000000..08eb7c9
+--- /dev/null
++++ b/ts/test-mock/messaging/local_photo_test.node.ts
+@@ -0,0 +1,107 @@
++// Copyright 2026 Signal Messenger, LLC
++// SPDX-License-Identifier: AGPL-3.0-only
++
++import createDebug from 'debug';
++import { join } from 'node:path';
++import type { Page } from 'playwright';
++import { expect } from 'playwright/test';
++import { StorageState } from '@signalapp/mock-server';
++import type { PrimaryDevice } from '@signalapp/mock-server';
++
++import * as durations from '../../util/durations/index.std.ts';
++import type { App } from '../playwright.node.ts';
++import { Bootstrap } from '../bootstrap.node.ts';
++import { getLeftPane, sendTextMessage } from '../helpers.node.ts';
++
++export const debug = createDebug('mock:test:localPhoto');
++
++const PHOTO = join(import.meta.dirname, '../../../fixtures/kitten-1-64-64.jpg');
++
++describe('photo chosen for someone else', function (this: Mocha.Suite) {
++  this.timeout(durations.MINUTE);
++
++  let bootstrap: Bootstrap;
++  let app: App;
++  let contact: PrimaryDevice;
++
++  beforeEach(async () => {
++    bootstrap = new Bootstrap({ contactCount: 1 });
++    await bootstrap.init();
++    const { phone, contacts } = bootstrap;
++    [contact] = contacts as [PrimaryDevice];
++    await phone.setStorageState(
++      StorageState.getEmpty()
++        .updateAccount({
++          profileKey: phone.profileKey.serialize(),
++        })
++        .addContact(contact, {
++          whitelisted: true,
++          profileKey: contact.profileKey.serialize(),
++        })
++        .pin(contact)
++    );
++    app = await bootstrap.link();
++  });
++
++  afterEach(async function (this: Mocha.Context) {
++    if (!bootstrap) {
++      return;
++    }
++    await bootstrap.maybeSaveLogs(this.currentTest, app);
++    await app.close();
++    await bootstrap.teardown();
++  });
++
++  it('shows it everywhere, keeps it after a restart and restores theirs', async () => {
++    const { desktop } = bootstrap;
++    const photoIn = (page: Page) =>
++      getLeftPane(page)
++        .getByTestId(contact.device.aci)
++        .locator('[style*="data:image/webp"]');
++    const openDetails = async (page: Page) => {
++      await getLeftPane(page)
++        .getByTestId(contact.device.aci)
++        .dispatchEvent('click');
++      await page
++        .locator('button:has(.module-ConversationHeader__header__info)')
++        .click();
++    };
++
++    let page = await app.getWindow();
++    await sendTextMessage({
++      from: contact,
++      to: desktop,
++      desktop,
++      text: 'hello',
++      timestamp: bootstrap.getTimestamp(),
++    });
++    await openDetails(page);
++    await expect(photoIn(page)).toHaveCount(0);
++    await expect(
++      page.getByRole('button', { name: 'Go back to their own photo' })
++    ).toHaveCount(0);
++
++    const chooser = page.waitForEvent('filechooser');
++    await page
++      .getByRole('button', { name: 'Change photo (only for me)' })
++      .click();
++    await (await chooser).setFiles(PHOTO);
++    await expect(photoIn(page)).toHaveCount(1);
++    // The list, and at least the page of the contact
++    expect(
++      await page.locator('[style*="data:image/webp"]').count()
++    ).toBeGreaterThan(1);
++
++    // Kept with the profile, as when a new version opens it
++    await app.close();
++    app = await bootstrap.startApp();
++    page = await app.getWindow();
++    await expect(photoIn(page)).toHaveCount(1);
++
++    await openDetails(page);
++    await page
++      .getByRole('button', { name: 'Go back to their own photo' })
++      .click();
++    await expect(page.locator('[style*="data:image/webp"]')).toHaveCount(0);
 +  });
 +});
 diff --git a/ts/test-mock/messaging/seen_by_test.node.ts b/ts/test-mock/messaging/seen_by_test.node.ts
@@ -1908,10 +2370,10 @@ index 757797a..693e94a 100644
  
    // Sub pages
 diff --git a/ts/types/StorageKeys.std.ts b/ts/types/StorageKeys.std.ts
-index 7a62fd4..585d931 100644
+index 7a62fd4..6c46908 100644
 --- a/ts/types/StorageKeys.std.ts
 +++ b/ts/types/StorageKeys.std.ts
-@@ -244,6 +244,14 @@ export type StorageAccessType = {
+@@ -244,6 +244,16 @@ export type StorageAccessType = {
      deleteSync?: never;
      ssre2?: never;
    };
@@ -1923,16 +2385,19 @@ index 7a62fd4..585d931 100644
 +  conversationTabsPinned: ReadonlyArray<string>;
 +  signalzSeenByEnabled: boolean;
 +  signalzTabsEnabled: boolean;
++  // Account (or conversation) ID -> `data:` URL
++  signalzPhotos: Readonly<Record<string, string>>;
    releaseNotesNextFetchTime: number;
    releaseNotesVersionWatermark: string;
    releaseNotesPreviousManifestHash: string;
-@@ -489,9 +497,16 @@ export const STORAGE_KEYS_TO_PRESERVE_WHEN_PRIMARY = [
+@@ -489,9 +499,17 @@ export const STORAGE_KEYS_TO_PRESERVE_WHEN_PRIMARY = [
    'typingIndicators',
    'manifestRecordIkm',
    'unidentifiedDeliveryIndicators',
 +  // Signalz settings, kept like Signal's own
 +  'signalzSeenByEnabled',
 +  'signalzTabsEnabled',
++  'signalzPhotos',
  ] as const satisfies ReadonlyArray<keyof StorageAccessType>;
  
  const STORAGE_KEYS_TO_REMOVE_AFTER_UNLINK = [
@@ -1943,6 +2408,39 @@ index 7a62fd4..585d931 100644
    'unreadRemindersEnabledAt',
    'lastCallQualitySurveyTime',
    'lastCallQualityFailureSurveyTime',
+diff --git a/ts/util/avatarUtils.preload.ts b/ts/util/avatarUtils.preload.ts
+index f21c2b1..3ebe5e8 100644
+--- a/ts/util/avatarUtils.preload.ts
++++ b/ts/util/avatarUtils.preload.ts
+@@ -8,12 +8,15 @@ import { isSignalConversation } from './isReservedConversation.dom.ts';
+ import { getLocalAttachmentUrl } from './getLocalAttachmentUrl.std.ts';
+ import { getAbsoluteAttachmentPath } from './migrations.preload.ts';
+ import { itemStorage } from '../textsecure/Storage.dom.ts';
++import { getLocalPhoto } from './localPhotos.dom.ts';
+ 
+ export function hasAvatar(
+   conversationAttrs: ConversationAttributesType
+ ): boolean {
+   return Boolean(
+-    getAvatar(conversationAttrs) || conversationAttrs.remoteAvatarUrl
++    getLocalPhoto(conversationAttrs) ||
++    getAvatar(conversationAttrs) ||
++    conversationAttrs.remoteAvatarUrl
+   );
+ }
+ 
+@@ -41,6 +44,11 @@ export function getAvatar(
+ export function getLocalAvatarUrl(
+   conversationAttrs: ConversationAttributesType
+ ): string | undefined {
++  const localPhoto = getLocalPhoto(conversationAttrs);
++  if (localPhoto) {
++    return localPhoto;
++  }
++
+   const avatar = getAvatar(conversationAttrs);
+   if (!avatar) {
+     return undefined;
 diff --git a/ts/util/conversationTabs.std.ts b/ts/util/conversationTabs.std.ts
 new file mode 100644
 index 0000000..3fa1edd
@@ -2075,6 +2573,91 @@ index 0000000..3fa1edd
 +    default:
 +      throw new Error('Unknown conversation tabs action');
 +  }
++}
+diff --git a/ts/util/localPhotos.dom.ts b/ts/util/localPhotos.dom.ts
+new file mode 100644
+index 0000000..165c30f
+--- /dev/null
++++ b/ts/util/localPhotos.dom.ts
+@@ -0,0 +1,79 @@
++// Copyright 2026 Signal Messenger, LLC
++// SPDX-License-Identifier: AGPL-3.0-only
++
++import type { LoadImageOptions } from 'blueimp-load-image';
++import loadImage from 'blueimp-load-image';
++
++import type { ConversationAttributesType } from '../model-types.std.ts';
++import { itemStorage } from '../textsecure/Storage.dom.ts';
++import { strictAssert } from './assert.std.ts';
++import { isDirectConversation, isMe } from './whatTypeOfConversation.dom.ts';
++
++const SIZE = 400;
++
++// The account rather than the conversation: it stays the same when linking again
++function getKey({ id, serviceId }: ConversationAttributesType): string {
++  return serviceId ?? id;
++}
++
++/**
++ * Photo chosen on this device for someone else, shown instead of theirs. Kept as
++ * a `data:` URL in the encrypted database of the profile, so that it survives
++ * updates. Never sent: `avatar` and `profileAvatar` stay untouched.
++ */
++export function getLocalPhoto(
++  attributes: ConversationAttributesType
++): string | undefined {
++  const photos = itemStorage.get('signalzPhotos');
++  if (!photos || !isDirectConversation(attributes) || isMe(attributes)) {
++    return undefined;
++  }
++  return photos[getKey(attributes)];
++}
++
++async function save(
++  conversationId: string,
++  photo: string | undefined
++): Promise<void> {
++  const conversation = window.ConversationController.get(conversationId);
++  strictAssert(conversation, 'Conversation must exist to change its photo');
++  const photos = new Map(
++    Object.entries(itemStorage.get('signalzPhotos') ?? {})
++  );
++  if (photo) {
++    photos.set(getKey(conversation.attributes), photo);
++  } else {
++    photos.delete(getKey(conversation.attributes));
++  }
++  await itemStorage.put('signalzPhotos', Object.fromEntries(photos));
++  window.ConversationController.conversationUpdated(
++    conversation,
++    conversation.attributes
++  );
++}
++
++export async function setLocalPhoto(
++  conversationId: string,
++  file: File
++): Promise<void> {
++  // Turned the right way up and cropped to a square, as Signal does for profiles
++  const { image } = await loadImage(file, {
++    canvas: true,
++    cover: true,
++    crop: true,
++    imageSmoothingQuality: 'high',
++    maxHeight: SIZE,
++    maxWidth: SIZE,
++    minHeight: 2,
++    minWidth: 2,
++  } as LoadImageOptions);
++  strictAssert(
++    image instanceof HTMLCanvasElement,
++    'Loaded image was not a canvas'
++  );
++  await save(conversationId, image.toDataURL('image/webp', 0.9));
++}
++
++export async function removeLocalPhoto(conversationId: string): Promise<void> {
++  await save(conversationId, undefined);
 +}
 diff --git a/ts/util/seenBy.std.ts b/ts/util/seenBy.std.ts
 new file mode 100644

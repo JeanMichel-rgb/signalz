@@ -8,6 +8,7 @@ sdk="${ANDROID_HOME:-$HOME/Android/Sdk}"
 appli=io.github.jeanmichelrgb.signalz
 tests=org.thoughtcrime.securesms.conversation.v2
 seen_by=$tests.seenby.SeenByInstrumentationTest
+photos=org.thoughtcrime.securesms.contacts.avatars.LocalPhotosInstrumentationTest
 # Toujours cet émulateur-là : le test efface les données de l'appli
 port=5580
 adb() { "$sdk/platform-tools/adb" -s "emulator-$port" "$@"; }
@@ -37,8 +38,11 @@ adb install -r -g "$(ls "$sorties"/androidTest/prodWebsite/debug/*.apk)"
 echec=0
 for cas in "$seen_by#followsTheLastMessageSeenByEachMember" "$seen_by#showsThePhotoAgainAfterReopening" \
   "$seen_by#showsNothingInDirectConversations" \
-  "$tests.tabs.ConversationTabsInstrumentationTest#opensSwitchesAndClosesConversations"; do
-  adb shell pm clear "$appli" > /dev/null
+  "$tests.tabs.ConversationTabsInstrumentationTest#opensSwitchesAndClosesConversations" \
+  "$photos#replacesTheirPhotoOnThisDeviceOnly" "$photos#beforeUpdate" "$photos#afterUpdate"; do
+  # Une photo choisie doit survivre à l'installation d'un nouvel APK : données gardées
+  if [[ "$cas" = *#afterUpdate ]]; then adb install -r -g "$(ls "$sorties"/prodWebsite/debug/*.apk)"
+  else adb shell pm clear "$appli" > /dev/null; fi
   # « am instrument » réussit même si le test échoue
   resultat="$(adb shell am instrument -w -e class "$cas" "$appli.test/org.thoughtcrime.securesms.testing.SignalTestRunner")"
   echo "$resultat"

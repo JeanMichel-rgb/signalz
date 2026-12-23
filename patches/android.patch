@@ -23,7 +23,7 @@ index 151ad12..a359a10 100644
      vectorDrawables.useSupportLibrary = true
  
 diff --git a/app/src/androidTest/java/org/thoughtcrime/securesms/SignalInstrumentationApplicationContext.kt b/app/src/androidTest/java/org/thoughtcrime/securesms/SignalInstrumentationApplicationContext.kt
-index f675ce8..48b037b 100644
+index f675ce8..1dfcd77 100644
 --- a/app/src/androidTest/java/org/thoughtcrime/securesms/SignalInstrumentationApplicationContext.kt
 +++ b/app/src/androidTest/java/org/thoughtcrime/securesms/SignalInstrumentationApplicationContext.kt
 @@ -13,6 +13,7 @@ import org.thoughtcrime.securesms.dependencies.InstrumentationApplicationDepende
@@ -34,7 +34,19 @@ index f675ce8..48b037b 100644
  import org.thoughtcrime.securesms.testing.InMemoryLogger
  import org.thoughtcrime.securesms.testing.TestRemoteConfig
  import org.thoughtcrime.securesms.util.Environment
-@@ -35,7 +36,10 @@ class SignalInstrumentationApplicationContext : ApplicationContext() {
+@@ -22,7 +23,10 @@ import org.thoughtcrime.securesms.util.Environment
+  */
+ class SignalInstrumentationApplicationContext : ApplicationContext() {
+   override fun onCreate() {
+-    MasterSecretUtil.generateMasterSecret(this, MasterSecretUtil.getUnencryptedPassphrase())
++    // Signalz: kept when the app opens its data again, as after an update
++    if (!MasterSecretUtil.isPassphraseInitialized(this)) {
++      MasterSecretUtil.generateMasterSecret(this, MasterSecretUtil.getUnencryptedPassphrase())
++    }
+     super.onCreate()
+   }
+ 
+@@ -35,7 +39,10 @@ class SignalInstrumentationApplicationContext : ApplicationContext() {
  
    override fun initializeAppDependencies() {
      val default = ApplicationDependencyProvider(this)
@@ -46,7 +58,7 @@ index f675ce8..48b037b 100644
      AppDependencies.deadlockDetector.start()
  
      // Stage any test-declared remote config into the store to be read in RemoteConfig.init().
-@@ -47,6 +51,12 @@ class SignalInstrumentationApplicationContext : ApplicationContext() {
+@@ -47,6 +54,12 @@ class SignalInstrumentationApplicationContext : ApplicationContext() {
    }
  
    override fun initializeLogging(locked: Boolean) {
@@ -59,6 +71,117 @@ index f675ce8..48b037b 100644
      Log.initialize({ true }, AndroidLogger, PersistentLogger.getInstance(this), inMemoryLogger)
  
      SignalProtocolLoggerProvider.setProvider(CustomSignalProtocolLogger())
+diff --git a/app/src/androidTest/java/org/thoughtcrime/securesms/contacts/avatars/LocalPhotosInstrumentationTest.kt b/app/src/androidTest/java/org/thoughtcrime/securesms/contacts/avatars/LocalPhotosInstrumentationTest.kt
+new file mode 100644
+index 0000000..f4893c4
+--- /dev/null
++++ b/app/src/androidTest/java/org/thoughtcrime/securesms/contacts/avatars/LocalPhotosInstrumentationTest.kt
+@@ -0,0 +1,105 @@
++/*
++ * Copyright 2026 Signal Messenger, LLC
++ * SPDX-License-Identifier: AGPL-3.0-only
++ */
++
++package org.thoughtcrime.securesms.contacts.avatars
++
++import android.graphics.Bitmap
++import android.graphics.BitmapFactory
++import android.graphics.Color
++import android.net.Uri
++import androidx.core.graphics.get
++import androidx.test.ext.junit.runners.AndroidJUnit4
++import org.junit.Assert.assertArrayEquals
++import org.junit.Assert.assertEquals
++import org.junit.Assert.assertFalse
++import org.junit.Assert.assertNotEquals
++import org.junit.Assert.assertNull
++import org.junit.Assert.assertTrue
++import org.junit.Rule
++import org.junit.Test
++import org.junit.runner.RunWith
++import org.signal.core.models.recipients.RecipientId
++import org.thoughtcrime.securesms.database.SignalDatabase
++import org.thoughtcrime.securesms.dependencies.AppDependencies
++import org.thoughtcrime.securesms.profiles.AvatarHelper
++import org.thoughtcrime.securesms.recipients.Recipient
++import org.thoughtcrime.securesms.testing.SignalActivityRule
++import java.io.ByteArrayOutputStream
++import java.io.File
++
++@RunWith(AndroidJUnit4::class)
++class LocalPhotosInstrumentationTest {
++
++  @get:Rule
++  val harness = SignalActivityRule(othersCount = 2)
++
++  private val context
++    get() = harness.context
++
++  @Test
++  fun replacesTheirPhotoOnThisDeviceOnly() {
++    val (alice, bob) = harness.others
++    val theirs = png(Color.RED, 64, 64)
++    AvatarHelper.setAvatar(context, alice, theirs.inputStream())
++    SignalDatabase.recipients.setProfileAvatar(alice, "photo")
++    Recipient.live(alice).refresh()
++    val before = Recipient.resolved(alice)
++    assertTrue(before.contactPhoto is ProfileContactPhoto)
++
++    // Chosen from a file, as from the picker: cropped to a square
++    val file = File(context.cacheDir, "chosen.png").apply { writeBytes(png(Color.BLUE, 300, 100)) }
++    LocalPhotos.set(alice, LocalPhotoActivity.toSquare(context, Uri.fromFile(file)))
++    val after = Recipient.resolved(alice)
++    val first = after.contactPhoto!!
++    val shown = BitmapFactory.decodeStream(first.openInputStream(context))
++    assertEquals(shown.width, shown.height)
++    assertEquals(Color.BLUE, shown[shown.width / 2, shown.height / 2])
++    // Views only draw again for a recipient that changed
++    assertFalse(before.hasSameContent(after))
++    // Never given to another app nor sent with the contact
++    assertNull(first.getUri(context))
++    assertArrayEquals(theirs, AvatarHelper.getAvatarBytes(context, alice))
++    assertNull(Recipient.resolved(bob).contactPhoto)
++
++    // Choosing another one right after shows it, and not the previous one kept in memory
++    LocalPhotos.set(alice, png(Color.GREEN, 64, 64))
++    assertNotEquals(first, Recipient.resolved(alice).contactPhoto)
++
++    // They change theirs: the chosen one stays
++    AvatarHelper.setAvatar(context, alice, png(Color.YELLOW, 64, 64).inputStream())
++    SignalDatabase.recipients.setProfileAvatar(alice, "other photo")
++    Recipient.live(alice).refresh()
++    assertEquals(LocalPhotos.get(alice), Recipient.resolved(alice).contactPhoto)
++
++    LocalPhotos.remove(alice)
++    assertTrue(Recipient.resolved(alice).contactPhoto is ProfileContactPhoto)
++
++    // Someone without any photo
++    LocalPhotos.set(bob, png(Color.GREEN, 64, 64))
++    assertTrue(Recipient.resolved(bob).hasAvatar)
++    assertFalse(Recipient.resolved(bob).shouldBlurAvatar)
++  }
++
++  /** The two halves run around the installation of the app over itself: see scripts/tester-affichage-android.sh */
++  @Test
++  fun beforeUpdate() {
++    LocalPhotos.set(KEPT, png(Color.BLUE, 64, 64))
++  }
++
++  @Test
++  fun afterUpdate() {
++    val photo = LocalPhotos.get(KEPT)!!
++    assertEquals(Color.BLUE, BitmapFactory.decodeStream(photo.openInputStream(AppDependencies.application))[1, 1])
++  }
++
++  private fun png(color: Int, width: Int, height: Int): ByteArray {
++    val bitmap = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888).apply { eraseColor(color) }
++    return ByteArrayOutputStream().also { bitmap.compress(Bitmap.CompressFormat.PNG, 100, it) }.toByteArray()
++  }
++
++  private companion object {
++    val KEPT = RecipientId.from(987654)
++  }
++}
 diff --git a/app/src/androidTest/java/org/thoughtcrime/securesms/conversation/v2/seenby/SeenByInstrumentationTest.kt b/app/src/androidTest/java/org/thoughtcrime/securesms/conversation/v2/seenby/SeenByInstrumentationTest.kt
 new file mode 100644
 index 0000000..29d9490
@@ -293,10 +416,10 @@ index 0000000..29d9490
 +}
 diff --git a/app/src/androidTest/java/org/thoughtcrime/securesms/conversation/v2/tabs/ConversationTabsInstrumentationTest.kt b/app/src/androidTest/java/org/thoughtcrime/securesms/conversation/v2/tabs/ConversationTabsInstrumentationTest.kt
 new file mode 100644
-index 0000000..ba4ff55
+index 0000000..aa971a7
 --- /dev/null
 +++ b/app/src/androidTest/java/org/thoughtcrime/securesms/conversation/v2/tabs/ConversationTabsInstrumentationTest.kt
-@@ -0,0 +1,250 @@
+@@ -0,0 +1,268 @@
 +/*
 + * Copyright 2026 Signal Messenger, LLC
 + * SPDX-License-Identifier: AGPL-3.0-only
@@ -308,6 +431,7 @@ index 0000000..ba4ff55
 +import android.view.ViewGroup
 +import android.view.inputmethod.EditorInfo
 +import android.widget.EditText
++import android.widget.ListView
 +import androidx.core.view.children
 +import androidx.test.ext.junit.runners.AndroidJUnit4
 +import androidx.test.platform.app.InstrumentationRegistry
@@ -319,12 +443,14 @@ index 0000000..ba4ff55
 +import org.junit.Test
 +import org.junit.runner.RunWith
 +import org.signal.core.models.recipients.RecipientId
++import org.thoughtcrime.securesms.components.AvatarImageView
 +import org.thoughtcrime.securesms.MainActivity
 +import org.thoughtcrime.securesms.components.settings.app.signalz.SignalzSettings
 +import org.thoughtcrime.securesms.conversation.ConversationIntents
 +import org.thoughtcrime.securesms.keyvalue.SignalStore
 +import org.thoughtcrime.securesms.recipients.Recipient
 +import org.thoughtcrime.securesms.testing.SignalActivityRule
++import kotlin.concurrent.thread
 +
 +/** Opens real conversations and moves between them with the tabs, as a finger would. */
 +@RunWith(AndroidJUnit4::class)
@@ -380,7 +506,12 @@ index 0000000..ba4ff55
 +    // A long press then a drag moves a tab: here carol before alice
 +    val (fromX, y) = await("carol") { tab(carol)?.center() }
 +    val (toX, _) = await("alice") { tab(alice)?.let { it.center().first - it.width / 2 + 4 to 0 } }
-+    shell("input draganddrop $fromX $y $toX $y 1500")
++    val finger = thread { shell("input draganddrop $fromX $y $toX $y 3000") }
++    // The others already make room for it, before it is dropped
++    await("room for carol") {
++      Unit.takeIf { listOf(alice, bob).all { (tab(it)?.translationX ?: 0f) > 0f } && tabsView()!!.tabs.map { it.recipient.id } == listOf(alice, bob, carol) }
++    }
++    finger.join()
 +    awaitTabs(listOf(carol, alice, bob), carol)
 +    screenshot("3-moved")
 +
@@ -397,6 +528,15 @@ index 0000000..ba4ff55
 +    // The + opens a chat by its name; Back closes it, as Escape on the desktop
 +    tap { tabsView()?.plusButton }
 +    await("dialog") { tabsView()?.openDialog?.takeIf { it.isShowing } }
++    // Each name has its photo
++    await("photos in the dialog") {
++      val list = tabsView()?.openDialog?.window?.decorView?.descendants()?.filterIsInstance<ListView>()?.singleOrNull()
++      Unit.takeIf {
++        list != null && list.childCount >= 3 && list.children.all { row ->
++          row.descendants().filterIsInstance<AvatarImageView>().singleOrNull()?.let { it.drawable != null && it.width > 0 } == true
++        }
++      }
++    }
 +    screenshot("5-open-dialog")
 +    // The first Back may only hide the keyboard. Wait before pressing again: one too many would leave the conversation
 +    var presses = 0
@@ -407,6 +547,7 @@ index 0000000..ba4ff55
 +    assertTrue("dialog still open after $presses Back", isDialogClosedWithin(4_000L))
 +    awaitTabs(listOf(bob, carol, alice), carol)
 +    tap { tabsView()?.plusButton }
++    await("dialog again") { tabsView()?.openDialog?.takeIf { it.isShowing } }
 +    val aliceName = Recipient.resolved(alice).getDisplayName(harness.context)
 +    instrumentation.runOnMainSync {
 +      val search = tabsView()!!.openDialog!!.window!!.decorView.descendants().filterIsInstance<EditText>().single()
@@ -504,9 +645,9 @@ index 0000000..ba4ff55
 +    }
 +  }
 +
-+  /** Taps the view [find] gives, looked up on the main thread */
++  /** Taps the view [find] gives, looked up on the main thread. A tap is lost while a dialog that closes still has the focus. */
 +  private fun tap(find: () -> View?) {
-+    val (x, y) = await("view to tap") { find()?.takeIf { it.isShown }?.center() }
++    val (x, y) = await("view to tap") { find()?.takeIf { it.isShown && it.hasWindowFocus() }?.center() }
 +    shell("input tap $x $y")
 +  }
 +
@@ -562,6 +703,43 @@ index 02a9952..d92764d 100644
      // MOLLY: Test runner SignalTestRunner initializes MasterSecret
  
      SignalStore.account.generateAciIdentityKeyIfNecessary()
+diff --git a/app/src/main/AndroidManifest.xml b/app/src/main/AndroidManifest.xml
+index d5ed037..ce627e7 100644
+--- a/app/src/main/AndroidManifest.xml
++++ b/app/src/main/AndroidManifest.xml
+@@ -741,6 +741,11 @@
+             android:theme="@style/TextSecure.LightTheme"
+             android:windowSoftInputMode="stateVisible|adjustResize" />
+ 
++        <activity
++            android:name=".contacts.avatars.LocalPhotoActivity"
++            android:exported="false"
++            android:theme="@style/Signalz.LocalPhoto" />
++
+         <activity
+             android:name=".nicknames.NicknameActivity"
+             android:exported="false"
+diff --git a/app/src/main/java/org/thoughtcrime/securesms/components/AvatarImageView.java b/app/src/main/java/org/thoughtcrime/securesms/components/AvatarImageView.java
+index 313f9f4..6b2705d 100644
+--- a/app/src/main/java/org/thoughtcrime/securesms/components/AvatarImageView.java
++++ b/app/src/main/java/org/thoughtcrime/securesms/components/AvatarImageView.java
+@@ -37,6 +37,7 @@ import org.thoughtcrime.securesms.avatar.fallback.FallbackAvatar;
+ import org.thoughtcrime.securesms.avatar.fallback.FallbackAvatarDrawable;
+ import org.thoughtcrime.securesms.components.settings.conversation.ConversationSettingsNavigator;
+ import org.thoughtcrime.securesms.contacts.avatars.ContactPhoto;
++import org.thoughtcrime.securesms.contacts.avatars.LocalPhotos;
+ import org.thoughtcrime.securesms.contacts.avatars.ProfileContactPhoto;
+ import org.thoughtcrime.securesms.contacts.avatars.SystemContactPhoto;
+ import org.thoughtcrime.securesms.conversation.colors.AvatarColor;
+@@ -203,7 +204,7 @@ public final class AvatarImageView extends AppCompatImageView {
+         boolean  inProgressDownload     = AvatarDownloadStateCache.getDownloadState(recipient) == AvatarDownloadStateCache.DownloadState.IN_PROGRESS;
+         boolean  shouldShowBlurGradient = avatarOptions.useBlurGradient && (!recipient.getShouldShowAvatarByDefault() || inProgressDownload);
+         boolean  shouldHaveAvatar       = recipient.getHasAvatar();
+-        boolean  hasAvatar              = AvatarHelper.hasAvatar(getContext(), recipient.getId()) || (photo.contactPhoto instanceof SystemContactPhoto);
++        boolean  hasAvatar              = AvatarHelper.hasAvatar(getContext(), recipient.getId()) || (photo.contactPhoto instanceof SystemContactPhoto) || (photo.contactPhoto instanceof LocalPhotos.LocalContactPhoto);
+         Drawable fallback               = new FallbackAvatarDrawable(getContext(), activeFallbackPhotoProvider.getFallbackAvatar(recipient)).circleCrop();
+ 
+         if (fixedSizeTarget != null) {
 diff --git a/app/src/main/java/org/thoughtcrime/securesms/components/settings/app/AppSettingsFragment.kt b/app/src/main/java/org/thoughtcrime/securesms/components/settings/app/AppSettingsFragment.kt
 index 468d731..83dd2c8 100644
 --- a/app/src/main/java/org/thoughtcrime/securesms/components/settings/app/AppSettingsFragment.kt
@@ -729,6 +907,250 @@ index 0000000..de22068
 +  @Composable
 +  override fun FragmentContent() {
 +    SignalzSettingsScreen(parentEventEmitter = appSettingsRouter::onEvent)
++  }
++}
+diff --git a/app/src/main/java/org/thoughtcrime/securesms/components/settings/conversation/individual/IndividualSettingsScreen.kt b/app/src/main/java/org/thoughtcrime/securesms/components/settings/conversation/individual/IndividualSettingsScreen.kt
+index c174374..9e1328a 100644
+--- a/app/src/main/java/org/thoughtcrime/securesms/components/settings/conversation/individual/IndividualSettingsScreen.kt
++++ b/app/src/main/java/org/thoughtcrime/securesms/components/settings/conversation/individual/IndividualSettingsScreen.kt
+@@ -51,6 +51,7 @@ import org.thoughtcrime.securesms.components.settings.conversation.shared.Unmute
+ import org.thoughtcrime.securesms.components.settings.conversation.shared.callLogSection
+ import org.thoughtcrime.securesms.components.settings.conversation.shared.previewRecipient
+ import org.thoughtcrime.securesms.components.settings.conversation.shared.sharedMediaSection
++import org.thoughtcrime.securesms.contacts.avatars.LocalPhotoActivity
+ import org.thoughtcrime.securesms.profiles.ProfileName
+ import org.thoughtcrime.securesms.recipients.Recipient
+ import org.signal.core.ui.R as CoreUiR
+@@ -148,6 +149,15 @@ fun IndividualSettingsScreen(
+       )
+     }
+ 
++    item {
++      val context = LocalContext.current
++      Rows.TextRow(
++        text = stringResource(R.string.LocalPhoto__title),
++        icon = painterResource(CoreUiR.drawable.symbol_album_24),
++        onClick = { LocalPhotoActivity.start(context, state.recipient.id) }
++      )
++    }
++
+     item {
+       ChatColorAndWallpaperRow(onClick = { onEvent(IndividualSettingsEvent.ChatColorAndWallpaperClicked) })
+     }
+diff --git a/app/src/main/java/org/thoughtcrime/securesms/contacts/avatars/LocalPhotoActivity.kt b/app/src/main/java/org/thoughtcrime/securesms/contacts/avatars/LocalPhotoActivity.kt
+new file mode 100644
+index 0000000..de019f0
+--- /dev/null
++++ b/app/src/main/java/org/thoughtcrime/securesms/contacts/avatars/LocalPhotoActivity.kt
+@@ -0,0 +1,107 @@
++/*
++ * Copyright 2026 Signal Messenger, LLC
++ * SPDX-License-Identifier: AGPL-3.0-only
++ */
++
++package org.thoughtcrime.securesms.contacts.avatars
++
++import android.content.Context
++import android.content.Intent
++import android.graphics.Bitmap
++import android.net.Uri
++import android.os.Bundle
++import android.widget.Toast
++import androidx.activity.result.PickVisualMediaRequest
++import androidx.activity.result.contract.ActivityResultContracts
++import androidx.lifecycle.lifecycleScope
++import com.bumptech.glide.Glide
++import com.bumptech.glide.load.engine.DiskCacheStrategy
++import com.google.android.material.dialog.MaterialAlertDialogBuilder
++import kotlinx.coroutines.Dispatchers
++import kotlinx.coroutines.launch
++import kotlinx.coroutines.withContext
++import org.signal.core.models.recipients.RecipientId
++import org.signal.core.util.logging.Log
++import org.thoughtcrime.securesms.PassphraseRequiredActivity
++import org.thoughtcrime.securesms.R
++import java.io.ByteArrayOutputStream
++
++/** Chooses the photo shown on this device for someone else, or goes back to their own */
++class LocalPhotoActivity : PassphraseRequiredActivity() {
++
++  companion object {
++    private val TAG = Log.tag(LocalPhotoActivity::class)
++    private const val RECIPIENT_ID = "recipient_id"
++    private const val PICKING = "picking"
++    private const val SIZE = 512
++
++    @JvmStatic
++    fun start(context: Context, recipientId: RecipientId) {
++      context.startActivity(Intent(context, LocalPhotoActivity::class.java).putExtra(RECIPIENT_ID, recipientId.serialize()))
++    }
++
++    /** Decodes as the rest of the app does, turned the right way up and cropped to a square */
++    fun toSquare(context: Context, uri: Uri): ByteArray {
++      val target = Glide.with(context.applicationContext)
++        .asBitmap()
++        .load(uri)
++        .skipMemoryCache(true)
++        .diskCacheStrategy(DiskCacheStrategy.NONE)
++        .centerCrop()
++        .submit(SIZE, SIZE)
++      try {
++        return ByteArrayOutputStream().also { target.get().compress(Bitmap.CompressFormat.PNG, 100, it) }.toByteArray()
++      } finally {
++        Glide.with(context.applicationContext).clear(target)
++      }
++    }
++  }
++
++  private val recipientId: RecipientId by lazy { RecipientId.from(intent.getStringExtra(RECIPIENT_ID)!!) }
++
++  private var picking = false
++
++  private val picker = registerForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
++    if (uri == null) finish() else save { LocalPhotos.set(recipientId, toSquare(this, uri)) }
++  }
++
++  override fun onCreate(savedInstanceState: Bundle?, ready: Boolean) {
++    super.onCreate(savedInstanceState, ready)
++    // Recreated while the picker is open: its answer is on the way
++    picking = savedInstanceState?.getBoolean(PICKING) == true
++    if (picking) {
++      return
++    }
++    if (LocalPhotos.get(recipientId) == null) {
++      choose()
++      return
++    }
++    MaterialAlertDialogBuilder(this)
++      .setTitle(R.string.LocalPhoto__title)
++      .setItems(arrayOf(getString(R.string.LocalPhoto__choose), getString(R.string.LocalPhoto__restore))) { _, item ->
++        if (item == 0) choose() else save { LocalPhotos.remove(recipientId) }
++      }
++      .setOnCancelListener { finish() }
++      .show()
++  }
++
++  override fun onSaveInstanceState(outState: Bundle) {
++    super.onSaveInstanceState(outState)
++    outState.putBoolean(PICKING, picking)
++  }
++
++  private fun choose() {
++    picking = true
++    picker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
++  }
++
++  private fun save(change: () -> Unit) {
++    lifecycleScope.launch {
++      val done = withContext(Dispatchers.IO) { runCatching(change).onFailure { Log.w(TAG, "Unable to change the photo", it) }.isSuccess }
++      if (!done) {
++        Toast.makeText(this@LocalPhotoActivity, R.string.LocalPhoto__failed, Toast.LENGTH_LONG).show()
++      }
++      finish()
++    }
++  }
++}
+diff --git a/app/src/main/java/org/thoughtcrime/securesms/contacts/avatars/LocalPhotos.kt b/app/src/main/java/org/thoughtcrime/securesms/contacts/avatars/LocalPhotos.kt
+new file mode 100644
+index 0000000..17a544c
+--- /dev/null
++++ b/app/src/main/java/org/thoughtcrime/securesms/contacts/avatars/LocalPhotos.kt
+@@ -0,0 +1,97 @@
++/*
++ * Copyright 2026 Signal Messenger, LLC
++ * SPDX-License-Identifier: AGPL-3.0-only
++ */
++
++package org.thoughtcrime.securesms.contacts.avatars
++
++import android.content.Context
++import android.net.Uri
++import androidx.annotation.WorkerThread
++import org.signal.core.models.recipients.RecipientId
++import org.signal.core.util.Conversions
++import org.signal.core.util.crypto.AttachmentSecretProvider
++import org.signal.core.util.crypto.ModernDecryptingPartInputStream
++import org.signal.core.util.crypto.ModernEncryptingPartOutputStream
++import org.thoughtcrime.securesms.crypto.AppAttachmentSecretStore
++import org.thoughtcrime.securesms.database.model.ProfileAvatarFileDetails
++import org.thoughtcrime.securesms.dependencies.AppDependencies
++import org.thoughtcrime.securesms.recipients.Recipient
++import java.io.File
++import java.io.IOException
++import java.io.InputStream
++import java.security.MessageDigest
++import java.util.concurrent.ConcurrentHashMap
++
++/**
++ * Photos chosen on this device for other people, shown instead of theirs. Encrypted and kept with the data of the app,
++ * so that they survive its updates. Never sent: their own photo stays untouched in [org.thoughtcrime.securesms.profiles.AvatarHelper].
++ */
++object LocalPhotos {
++  private const val DIRECTORY = "signalz_photos"
++  private const val TEMPORARY = ".tmp"
++
++  private val context: Context
++    get() = AppDependencies.application
++
++  private val directory: File by lazy { context.getDir(DIRECTORY, Context.MODE_PRIVATE) }
++
++  /** When each photo was chosen. In memory: asked each time a photo is shown. */
++  private val chosenAt: ConcurrentHashMap<RecipientId, Long> by lazy {
++    val files = directory.listFiles().orEmpty().filter { file -> file.length() > 0 && file.name.all { it.isDigit() } }
++    ConcurrentHashMap(files.associate { RecipientId.from(it.name) to it.lastModified() })
++  }
++
++  @JvmStatic
++  fun get(id: RecipientId): ContactPhoto? = chosenAt[id]?.let { LocalContactPhoto(id, it) }
++
++  /** Makes the recipient look changed when its photo does */
++  @JvmStatic
++  fun getFileDetails(id: RecipientId): ProfileAvatarFileDetails? = chosenAt[id]?.let { ProfileAvatarFileDetails(DIRECTORY.hashCode().toLong(), it) }
++
++  @WorkerThread
++  @Throws(IOException::class)
++  fun set(id: RecipientId, image: ByteArray) {
++    val target = File(directory, id.serialize())
++    val temporary = File(directory, id.serialize() + TEMPORARY)
++    try {
++      ModernEncryptingPartOutputStream.createFor(secret(), temporary, true).second.use { it.write(image) }
++      if (!temporary.renameTo(target)) {
++        throw IOException("Failed to rename the photo")
++      }
++    } finally {
++      temporary.delete()
++    }
++    // Never twice the same, even within the precision of the file system
++    val time = maxOf(System.currentTimeMillis(), (chosenAt[id] ?: 0) + 1)
++    target.setLastModified(time)
++    chosenAt[id] = time
++    Recipient.live(id).refresh()
++  }
++
++  @WorkerThread
++  fun remove(id: RecipientId) {
++    File(directory, id.serialize()).delete()
++    chosenAt.remove(id)
++    Recipient.live(id).refresh()
++  }
++
++  private fun open(id: RecipientId): InputStream = ModernDecryptingPartInputStream.createFor(secret(), File(directory, id.serialize()), 0)
++
++  private fun secret() = AttachmentSecretProvider.getInstance(context, AppAttachmentSecretStore).getOrCreateAttachmentSecret()
++
++  data class LocalContactPhoto(private val id: RecipientId, private val chosenAt: Long) : ContactPhoto {
++    override fun openInputStream(context: Context): InputStream = open(id)
++
++    /** None, so that sharing the contact never sends this photo */
++    override fun getUri(context: Context): Uri? = null
++
++    override fun isProfilePhoto(): Boolean = false
++
++    override fun updateDiskCacheKey(messageDigest: MessageDigest) {
++      messageDigest.update(DIRECTORY.toByteArray())
++      messageDigest.update(id.serialize().toByteArray())
++      messageDigest.update(Conversions.longToByteArray(chosenAt))
++    }
 +  }
 +}
 diff --git a/app/src/main/java/org/thoughtcrime/securesms/conversation/v2/ConversationFragment.kt b/app/src/main/java/org/thoughtcrime/securesms/conversation/v2/ConversationFragment.kt
@@ -1454,10 +1876,10 @@ index 0000000..11b338e
 +}
 diff --git a/app/src/main/java/org/thoughtcrime/securesms/conversation/v2/tabs/ConversationTabsView.kt b/app/src/main/java/org/thoughtcrime/securesms/conversation/v2/tabs/ConversationTabsView.kt
 new file mode 100644
-index 0000000..20a2a0a
+index 0000000..5059727
 --- /dev/null
 +++ b/app/src/main/java/org/thoughtcrime/securesms/conversation/v2/tabs/ConversationTabsView.kt
-@@ -0,0 +1,502 @@
+@@ -0,0 +1,579 @@
 +/*
 + * Copyright 2026 Signal Messenger, LLC
 + * SPDX-License-Identifier: AGPL-3.0-only
@@ -1629,6 +2051,9 @@ index 0000000..20a2a0a
 +  /** The tab being moved after a long press, and whether the finger moved since */
 +  private var dragged: View? = null
 +  private var dragMoved = false
++
++  /** Where the dragged tab would land: the others already made room for it */
++  private var dragIndex = 0
 +
 +  @VisibleForTesting
 +  internal var tabs: List<Tab> = emptyList()
@@ -1815,7 +2240,7 @@ index 0000000..20a2a0a
 +        ids.map { Recipient.resolved(it) }.map { it to it.getDisplayName(context) }
 +      }
 +      var shown = recipients
-+      val adapter = ArrayAdapter(context, android.R.layout.simple_list_item_1, recipients.map { it.second }.toMutableList())
++      val adapter = ChatAdapter(context, recipients)
 +      val search = EditText(context).apply {
 +        hint = context.getString(R.string.ConversationTabs__open_chat_hint)
 +        isSingleLine = true
@@ -1843,7 +2268,7 @@ index 0000000..20a2a0a
 +        val query = text?.toString()?.trim().orEmpty()
 +        shown = recipients.filter { it.second.contains(query, ignoreCase = true) }
 +        adapter.clear()
-+        adapter.addAll(shown.map { it.second })
++        adapter.addAll(shown)
 +      }
 +      search.setOnEditorActionListener { _, _, _ ->
 +        open(0)
@@ -1858,9 +2283,39 @@ index 0000000..20a2a0a
 +    }
 +  }
 +
++  /** The photo of each chat beside its name */
++  private class ChatAdapter(context: Context, chats: List<Pair<Recipient, String>>) : ArrayAdapter<Pair<Recipient, String>>(context, 0, chats.toMutableList()) {
++    override fun getView(position: Int, convertView: View?, parent: ViewGroup): View {
++      val row = convertView as? LinearLayout ?: createRow()
++      val (recipient, name) = getItem(position)!!
++      (row.getChildAt(0) as AvatarImageView).setAvatar(recipient)
++      (row.getChildAt(1) as TextView).text = name
++      return row
++    }
++
++    private fun createRow() = LinearLayout(context).apply {
++      gravity = Gravity.CENTER_VERTICAL
++      minimumHeight = 52.dp
++      addView(
++        AvatarImageView(context).apply { importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO },
++        LinearLayout.LayoutParams(36.dp, 36.dp).apply { marginEnd = 12.dp }
++      )
++      addView(
++        TextView(context).apply {
++          maxLines = 1
++          ellipsize = TextUtils.TruncateAt.END
++          setTextAppearance(CoreUiR.style.Signal_Text_BodyLarge)
++          setTextColor(MaterialColors.getColor(context, com.google.android.material.R.attr.colorOnSurface, 0))
++        },
++        LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
++      )
++    }
++  }
++
 +  private fun startDrag(tab: View) {
 +    dragged = tab
 +    dragMoved = false
++    dragIndex = tabViews.indexOf(tab)
 +    swiping = false
 +    tab.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
 +    tab.animate().scaleX(1.08f).scaleY(1.08f).setDuration(100).start()
@@ -1879,6 +2334,40 @@ index 0000000..20a2a0a
 +    }
 +  }
 +
++  /** As the rules allow: a pinned tab stays among the pinned ones, and the others after them */
++  private fun allowedIndex(from: Int, to: Int): Int {
++    val ids = tabs.map { it.recipient.id }
++    val state = State(ids, null, tabs.filter { it.pinned }.map { it.recipient.id })
++    return ConversationTabs.apply(state, Action.Move(ids[from], to)).tabs.indexOf(ids[from])
++  }
++
++  /** The tabs between the place of the dragged one and where it would land slide to make room for it, as on the desktop */
++  private fun makeRoom(from: Int, to: Int) {
++    if (to == dragIndex) {
++      return
++    }
++    dragIndex = to
++    val step = (tabViews[from].width + GAP).toFloat() * if (layoutDirection == LAYOUT_DIRECTION_RTL) -1 else 1
++    tabViews.forEachIndexed { i, other ->
++      if (i != from) {
++        val offset = when (i) {
++          in (from + 1)..to -> -step
++          in to until from -> step
++          else -> 0f
++        }
++        other.animate().translationX(offset).setDuration(150).start()
++      }
++    }
++  }
++
++  /** How far the dragged tab goes to land in the room made for it */
++  private fun landingOffset(from: Int, to: Int): Float {
++    val tab = tabViews[from]
++    val target = tabViews[to]
++    val alignRight = (to > from) != (layoutDirection == LAYOUT_DIRECTION_RTL)
++    return (if (alignRight) target.right - tab.right else target.left - tab.left).toFloat()
++  }
++
 +  private fun drag(tab: View, event: MotionEvent) {
 +    when (event.actionMasked) {
 +      MotionEvent.ACTION_MOVE -> {
@@ -1886,25 +2375,35 @@ index 0000000..20a2a0a
 +          dragMoved = true
 +        }
 +        tab.translationX = event.x - downX
++        val from = tabViews.indexOf(tab)
++        if (dragMoved && from >= 0) {
++          makeRoom(from, allowedIndex(from, dropIndex(tab, event.x)))
++        }
 +      }
 +      MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
 +        dragged = null
 +        touching = false
-+        tab.animate().translationX(0f).scaleX(1f).scaleY(1f).setDuration(100).start()
 +        tab.elevation = 0f
 +        val index = tabViews.indexOf(tab)
 +        val item = tabs.getOrNull(index) ?: return
++        if (dragMoved && event.actionMasked == MotionEvent.ACTION_UP) {
++          makeRoom(index, allowedIndex(index, dropIndex(tab, event.x)))
++        } else {
++          makeRoom(index, index)
++        }
++        val newIndex = dragIndex
++        val landing = tab.animate().translationX(landingOffset(index, newIndex)).scaleX(1f).scaleY(1f).setDuration(100)
++        if (newIndex != index) {
++          // Saved once in its place: the strip is then drawn again in the new order
++          landing.withEndAction { onMove(item.recipient.id, newIndex) }
++        }
++        landing.start()
 +        if (event.actionMasked != MotionEvent.ACTION_UP) {
 +          return
 +        }
 +        if (!dragMoved) {
 +          // Pressed long without moving: its menu
 +          showMenu(tab, item)
-+          return
-+        }
-+        val newIndex = dropIndex(tab, event.x)
-+        if (newIndex != index) {
-+          onMove(item.recipient.id, newIndex)
 +        }
 +      }
 +    }
@@ -1960,6 +2459,27 @@ index 0000000..20a2a0a
 +    }
 +  }
 +}
+diff --git a/app/src/main/java/org/thoughtcrime/securesms/database/RecipientTableCursorUtil.kt b/app/src/main/java/org/thoughtcrime/securesms/database/RecipientTableCursorUtil.kt
+index 7709f64..816c285 100644
+--- a/app/src/main/java/org/thoughtcrime/securesms/database/RecipientTableCursorUtil.kt
++++ b/app/src/main/java/org/thoughtcrime/securesms/database/RecipientTableCursorUtil.kt
+@@ -28,6 +28,7 @@ import org.signal.libsignal.zkgroup.InvalidInputException
+ import org.signal.libsignal.zkgroup.profiles.ExpiringProfileKeyCredential
+ import org.signal.libsignal.zkgroup.profiles.ProfileKey
+ import org.thoughtcrime.securesms.badges.Badges
++import org.thoughtcrime.securesms.contacts.avatars.LocalPhotos
+ import org.thoughtcrime.securesms.conversation.colors.AvatarColor
+ import org.thoughtcrime.securesms.conversation.colors.ChatColors
+ import org.thoughtcrime.securesms.crypto.ProfileKeyUtil
+@@ -144,7 +145,7 @@ object RecipientTableCursorUtil {
+       systemContactUri = cursor.requireString(RecipientTable.SYSTEM_CONTACT_URI),
+       signalProfileName = ProfileName.fromParts(cursor.requireString(RecipientTable.PROFILE_GIVEN_NAME), cursor.requireString(RecipientTable.PROFILE_FAMILY_NAME)),
+       signalProfileAvatar = cursor.requireString(RecipientTable.PROFILE_AVATAR),
+-      profileAvatarFileDetails = AvatarHelper.getAvatarFileDetails(context, recipientId),
++      profileAvatarFileDetails = LocalPhotos.getFileDetails(recipientId) ?: AvatarHelper.getAvatarFileDetails(context, recipientId),
+       profileSharing = cursor.requireBoolean(RecipientTable.PROFILE_SHARING),
+       notificationChannel = cursor.requireString(RecipientTable.NOTIFICATION_CHANNEL),
+       sealedSenderAccessMode = RecipientTable.SealedSenderAccessMode.fromMode(cursor.requireInt(RecipientTable.SEALED_SENDER_MODE)),
 diff --git a/app/src/main/java/org/thoughtcrime/securesms/keyvalue/MollyValues.kt b/app/src/main/java/org/thoughtcrime/securesms/keyvalue/MollyValues.kt
 index b7a5ae3..97efcfb 100644
 --- a/app/src/main/java/org/thoughtcrime/securesms/keyvalue/MollyValues.kt
@@ -1995,6 +2515,82 @@ index 35823a9..f5492d0 100644
        AppDependencies.typingStatusRepository.onTypingStarted(context, threadId, senderRecipient, metadata.sourceDeviceId)
      } else {
        Log.d(TAG, "Typing stopped on thread $threadId")
+diff --git a/app/src/main/java/org/thoughtcrime/securesms/recipients/Recipient.kt b/app/src/main/java/org/thoughtcrime/securesms/recipients/Recipient.kt
+index 1cb87c4..7491b3b 100644
+--- a/app/src/main/java/org/thoughtcrime/securesms/recipients/Recipient.kt
++++ b/app/src/main/java/org/thoughtcrime/securesms/recipients/Recipient.kt
+@@ -28,6 +28,7 @@ import org.thoughtcrime.securesms.R
+ import org.thoughtcrime.securesms.avatar.fallback.FallbackAvatar
+ import org.thoughtcrime.securesms.contacts.avatars.ContactPhoto
+ import org.thoughtcrime.securesms.contacts.avatars.GroupRecordContactPhoto
++import org.thoughtcrime.securesms.contacts.avatars.LocalPhotos
+ import org.thoughtcrime.securesms.contacts.avatars.ProfileContactPhoto
+ import org.thoughtcrime.securesms.contacts.avatars.SystemContactPhoto
+ import org.thoughtcrime.securesms.conversation.colors.AvatarColor
+@@ -257,10 +258,16 @@ class Recipient(
+   val isInactiveGroup: Boolean
+     get() = isGroup && !isActiveGroup
+ 
++  /** Whether a photo was chosen on this device for this person. */
++  private val hasLocalPhoto: Boolean
++    get() = isIndividual && !isSelf && LocalPhotos.get(id) != null
++
+   /** A photo to render for this recipient. */
+   val contactPhoto: ContactPhoto?
+     get() = if (isSelf) {
+       null
++    } else if (hasLocalPhoto) {
++      LocalPhotos.get(id)
+     } else if (groupIdValue != null && groupAvatarId.isPresent) {
+       GroupRecordContactPhoto(groupIdValue, groupAvatarId.get())
+     } else if (systemContactPhoto != null && SignalStore.settings.isPreferSystemContactPhotos) {
+@@ -278,7 +285,7 @@ class Recipient(
+    */
+   val hasAvatar: Boolean
+     get() {
+-      return (isIndividual && profileAvatar != null) || (isGroup && groupAvatarId.orElse(0L) != 0L)
++      return hasLocalPhoto || (isIndividual && profileAvatar != null) || (isGroup && groupAvatarId.orElse(0L) != 0L)
+     }
+ 
+   /** The URI of the ringtone that should be used when receiving a message from this recipient, if set. */
+@@ -429,7 +436,7 @@ class Recipient(
+   val shouldBlurAvatar: Boolean
+     get() {
+       val showOverride = extras.isPresent && extras.get().manuallyShownAvatar()
+-      return !showOverride && !isSelf && !isProfileSharing && !isSystemContact && !hasGroupsInCommon && isRegistered
++      return !showOverride && !hasLocalPhoto && !isSelf && !isProfileSharing && !isSystemContact && !hasGroupsInCommon && isRegistered
+     }
+ 
+   /** Whether or not the recipient's avatar should be shown in the chat list by default. Even if false, user can still manually choose to show the avatar */
+diff --git a/app/src/main/java/org/thoughtcrime/securesms/recipients/ui/bottomsheet/RecipientBottomSheetDialogFragment.kt b/app/src/main/java/org/thoughtcrime/securesms/recipients/ui/bottomsheet/RecipientBottomSheetDialogFragment.kt
+index 5056853..e3affa2 100644
+--- a/app/src/main/java/org/thoughtcrime/securesms/recipients/ui/bottomsheet/RecipientBottomSheetDialogFragment.kt
++++ b/app/src/main/java/org/thoughtcrime/securesms/recipients/ui/bottomsheet/RecipientBottomSheetDialogFragment.kt
+@@ -37,6 +37,7 @@ import org.thoughtcrime.securesms.components.SignalProgressDialog
+ import org.thoughtcrime.securesms.components.settings.DSLSettingsIcon
+ import org.thoughtcrime.securesms.components.settings.conversation.preferences.ButtonStripPreference
+ import org.thoughtcrime.securesms.contacts.SystemContactUris
++import org.thoughtcrime.securesms.contacts.avatars.LocalPhotoActivity
+ import org.thoughtcrime.securesms.conversation.v2.data.AvatarDownloadStateCache
+ import org.thoughtcrime.securesms.groups.GroupId
+ import org.thoughtcrime.securesms.groups.memberlabel.MemberLabelEducationSheet
+@@ -114,6 +115,7 @@ class RecipientBottomSheetDialogFragment : FixedRoundedCornerBottomSheetDialogFr
+     }
+     val aboutView: TextView = view.findViewById(R.id.rbs_about)
+     val nickname: TextView = view.findViewById(R.id.rbs_nickname_button)
++    val localPhotoButton: TextView = view.findViewById(R.id.rbs_local_photo_button)
+     val blockButton: TextView = view.findViewById(R.id.rbs_block_button)
+     val unblockButton: TextView = view.findViewById(R.id.rbs_unblock_button)
+     val addContactButton: TextView = view.findViewById(R.id.rbs_add_contact_button)
+@@ -225,6 +227,8 @@ class RecipientBottomSheetDialogFragment : FixedRoundedCornerBottomSheetDialogFr
+         nickname.setOnClickListener {
+           nicknameLauncher.launch(NicknameActivity.Args(recipientId, false))
+         }
++        localPhotoButton.visible = !recipient.isReleaseNotes
++        localPhotoButton.setOnClickListener { LocalPhotoActivity.start(requireContext(), recipientId) }
+       } else {
+         fullName.setOnClickListener(null)
+       }
 diff --git a/app/src/main/res/drawable/ic_launcher_background.xml b/app/src/main/res/drawable/ic_launcher_background.xml
 index 702a030..c1318fe 100644
 --- a/app/src/main/res/drawable/ic_launcher_background.xml
@@ -2126,6 +2722,34 @@ index 8b285ba..a12bd9d 100644
 +    </group>
    </group>
  </vector>
+diff --git a/app/src/main/res/layout/recipient_bottom_sheet.xml b/app/src/main/res/layout/recipient_bottom_sheet.xml
+index ad9a773..a4ef462 100644
+--- a/app/src/main/res/layout/recipient_bottom_sheet.xml
++++ b/app/src/main/res/layout/recipient_bottom_sheet.xml
+@@ -180,6 +180,23 @@
+                 app:drawableTint="@color/icon_tint_color_primary_enabled_selector"
+                 tools:visibility="visible" />
+ 
++            <TextView
++                android:id="@+id/rbs_local_photo_button"
++                android:layout_width="match_parent"
++                android:layout_height="wrap_content"
++                android:background="?selectableItemBackground"
++                android:drawablePadding="16dp"
++                android:gravity="center_vertical"
++                android:minHeight="56dp"
++                android:paddingStart="@dimen/dsl_settings_gutter"
++                android:paddingEnd="@dimen/dsl_settings_gutter"
++                android:text="@string/LocalPhoto__title"
++                android:textAppearance="@style/Signal.Text.BodyLarge"
++                android:visibility="gone"
++                app:drawableStartCompat="@drawable/symbol_album_24"
++                app:drawableTint="@color/icon_tint_color_primary_enabled_selector"
++                tools:visibility="visible" />
++
+             <TextView
+                 android:id="@+id/rbs_make_group_admin_button"
+                 android:layout_width="match_parent"
 diff --git a/app/src/main/res/layout/v2_conversation_fragment.xml b/app/src/main/res/layout/v2_conversation_fragment.xml
 index ac81fde..24660d6 100644
 --- a/app/src/main/res/layout/v2_conversation_fragment.xml
@@ -2176,10 +2800,10 @@ index 0435918..252d005 100644
      <fragment
 diff --git a/app/src/main/res/values-fr/signalz_strings.xml b/app/src/main/res/values-fr/signalz_strings.xml
 new file mode 100644
-index 0000000..dfb9ef7
+index 0000000..3834b46
 --- /dev/null
 +++ b/app/src/main/res/values-fr/signalz_strings.xml
-@@ -0,0 +1,13 @@
+@@ -0,0 +1,17 @@
 +<?xml version="1.0" encoding="utf-8"?>
 +<resources>
 +    <string name="ConversationTabs__move_left">Déplacer à gauche</string>
@@ -2192,13 +2816,17 @@ index 0000000..dfb9ef7
 +    <string name="SignalzSettings__seen_by_description">Dans les groupes, la photo de chaque membre s\'affiche sous le dernier message qu\'il a vu</string>
 +    <string name="SignalzSettings__tabs">Onglets de conversations</string>
 +    <string name="SignalzSettings__tabs_description">Les conversations s\'ouvrent dans des onglets au-dessus de la conversation, comme dans un navigateur</string>
++    <string name="LocalPhoto__title">Photo (pour moi seulement)</string>
++    <string name="LocalPhoto__choose">Choisir une photo</string>
++    <string name="LocalPhoto__restore">Remettre la photo d\'origine</string>
++    <string name="LocalPhoto__failed">Impossible d\'utiliser cette photo</string>
 +</resources>
 diff --git a/app/src/main/res/values/signalz_strings.xml b/app/src/main/res/values/signalz_strings.xml
 new file mode 100644
-index 0000000..f09a63f
+index 0000000..4bb2320
 --- /dev/null
 +++ b/app/src/main/res/values/signalz_strings.xml
-@@ -0,0 +1,14 @@
+@@ -0,0 +1,18 @@
 +<?xml version="1.0" encoding="utf-8"?>
 +<!-- Signalz: not translated by Molly, French in values-fr -->
 +<resources>
@@ -2212,6 +2840,24 @@ index 0000000..f09a63f
 +    <string name="SignalzSettings__seen_by_description">In groups, each member\'s photo appears under the last message they have seen</string>
 +    <string name="SignalzSettings__tabs">Chat tabs</string>
 +    <string name="SignalzSettings__tabs_description">Chats open as tabs above the conversation, as in a web browser</string>
++    <string name="LocalPhoto__title">Photo (only for me)</string>
++    <string name="LocalPhoto__choose">Choose a photo</string>
++    <string name="LocalPhoto__restore">Go back to their own photo</string>
++    <string name="LocalPhoto__failed">This photo can\'t be used</string>
++</resources>
+diff --git a/app/src/main/res/values/signalz_styles.xml b/app/src/main/res/values/signalz_styles.xml
+new file mode 100644
+index 0000000..ca89947
+--- /dev/null
++++ b/app/src/main/res/values/signalz_styles.xml
+@@ -0,0 +1,8 @@
++<?xml version="1.0" encoding="utf-8"?>
++<resources>
++    <!-- Only its dialog shows, above the page it was opened from -->
++    <style name="Signalz.LocalPhoto" parent="Theme.Signal.DayNight.NoActionBar">
++        <item name="android:windowIsTranslucent">true</item>
++        <item name="android:windowBackground">@android:color/transparent</item>
++    </style>
 +</resources>
 diff --git a/app/src/main/res/values/themes.xml b/app/src/main/res/values/themes.xml
 index a27b194..458b66f 100644

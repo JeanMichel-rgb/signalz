@@ -13,8 +13,8 @@ faits="$VERSIONS/verification-avancement.log"
 suivi="$HOME/.claude/progres/$(basename "$RACINE")/verification"
 : > "$faits"
 mkdir -p "$(dirname "$suivi")"
-printf 'NOM="Vérification avant sortie%s"\nFICHIERS="%s"\nMOTIF=fait\nTOTAL=20\nDEBUT=%s\n' \
-  "${1:+ ($1)}" "$faits" "$(date +%s)" > "$suivi"
+printf 'NOM="Vérif%s"\nFICHIERS="%s"\nMOTIF=fait\nTOTAL=20\nDEBUT=%s\n' \
+  "${1:+ $1}" "$faits" "$(date +%s)" > "$suivi"
 
 etape() {
   local minutes="$1" nom="$2"
